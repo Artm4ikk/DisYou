@@ -46,22 +46,32 @@ alter table public.community_members enable row level security;
 alter table public.channels enable row level security;
 alter table public.messages enable row level security;
 
+
+create or replace function public.is_community_member(p_community_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists (
+    select 1 from public.community_members m
+    where m.community_id = p_community_id and m.user_id = auth.uid()
+  );
+$;
+
+grant execute on function public.is_community_member(uuid) to authenticated;
+
+
 drop policy if exists "Members can view their communities" on public.communities;
 create policy "Members can view their communities"
 on public.communities for select to authenticated
-using (exists (
-  select 1 from public.community_members m
-  where m.community_id = communities.id and m.user_id = auth.uid()
-));
+using (public.is_community_member(communities.id));
 
 drop policy if exists "Members can view community membership" on public.community_members;
 create policy "Members can view community membership"
 on public.community_members for select to authenticated
-using (exists (
-  select 1 from public.community_members mine
-  where mine.community_id = community_members.community_id
-    and mine.user_id = auth.uid()
-));
+using (public.is_community_member(community_members.community_id));
 
 drop policy if exists "Members can view channels" on public.channels;
 create policy "Members can view channels"
