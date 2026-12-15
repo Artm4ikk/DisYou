@@ -12,6 +12,17 @@ void main() {
     expect(isValidDiscYouEmail('user name@example.com'), isFalse);
   });
 
+  test('email validation accepts basic addresses and rejects malformed input', () {
+    expect(isValidDiscYouEmail('person@example.com'), isTrue);
+    expect(isValidDiscYouEmail(' person+tag@example.co.uk '), isTrue);
+    expect(isValidDiscYouEmail(''), isFalse);
+    expect(isValidDiscYouEmail('missing-at.example.com'), isFalse);
+    expect(isValidDiscYouEmail('person@localhost'), isFalse);
+    expect(isValidDiscYouEmail('person@@example.com'), isFalse);
+    expect(isValidDiscYouEmail('person @example.com'), isFalse);
+    expect(isValidDiscYouEmail('@example.com'), isFalse);
+  });
+
   test('username validation accepts only 3-24 lowercase letters, digits and underscores', () {
     expect(isValidDiscYouUsername('disc_you_24'), isTrue);
     expect(isValidDiscYouUsername('abc'), isTrue);
