@@ -10,7 +10,7 @@ const Color discYouPurple = Color(0xFF9B5CFF);
 const Color discYouPink = Color(0xFFE45BFF);
 
 bool isValidDiscYouUsername(String username) =>
-    RegExp(r'^[a-z0-9_]{3,24}
+    RegExp(r'^[a-z0-9_]{3,24}$').hasMatch(username);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
