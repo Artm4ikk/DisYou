@@ -40,6 +40,8 @@ create index if not exists communities_owner_idx on public.communities(owner_id)
 create index if not exists community_members_user_idx on public.community_members(user_id);
 create index if not exists channels_community_idx on public.channels(community_id);
 create index if not exists messages_channel_created_idx on public.messages(channel_id, created_at desc);
+create index if not exists channels_created_by_idx on public.channels(created_by);
+create index if not exists messages_author_idx on public.messages(author_id);
 
 alter table public.communities enable row level security;
 alter table public.community_members enable row level security;
