@@ -12,6 +12,14 @@ void main() {
     expect(isValidDiscYouUsername('a' * 25), isFalse);
   });
 
+  test('message validation rejects blank and over-limit content', () {
+    expect(isValidDiscYouMessage('hello'), isTrue);
+    expect(isValidDiscYouMessage('  hello  '), isTrue);
+    expect(isValidDiscYouMessage('   '), isFalse);
+    expect(isValidDiscYouMessage('a' * 4000), isTrue);
+    expect(isValidDiscYouMessage('a' * 4001), isFalse);
+  });
+
 
   testWidgets('shows setup instructions when Supabase is not configured',
       (tester) async {
