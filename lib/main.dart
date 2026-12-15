@@ -4,10 +4,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
-const Color disYouBackground = Color(0xFF0B0814);
-const Color disYouSurface = Color(0xFF171126);
-const Color disYouPurple = Color(0xFF9B5CFF);
-const Color disYouPink = Color(0xFFE45BFF);
+const Color discYouBackground = Color(0xFF0B0814);
+const Color discYouSurface = Color(0xFF171126);
+const Color discYouPurple = Color(0xFF9B5CFF);
+const Color discYouPink = Color(0xFFE45BFF);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,31 +25,31 @@ Future<void> main() async {
     }
   }
 
-  runApp(DisYouApp(configured: configured));
+  runApp(DiscYouApp(configured: configured));
 }
 
-class DisYouApp extends StatelessWidget {
-  const DisYouApp({super.key, required this.configured});
+class DiscYouApp extends StatelessWidget {
+  const DiscYouApp({super.key, required this.configured});
 
   final bool configured;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'DisYou',
+      title: 'DiscYou',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: disYouBackground,
+        scaffoldBackgroundColor: discYouBackground,
         colorScheme: const ColorScheme.dark(
-          primary: disYouPurple,
-          secondary: disYouPink,
-          surface: disYouSurface,
+          primary: discYouPurple,
+          secondary: discYouPink,
+          surface: discYouSurface,
         ),
         useMaterial3: true,
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
-          fillColor: disYouSurface,
+          fillColor: discYouSurface,
           hintStyle: const TextStyle(color: Colors.white38),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
@@ -61,7 +61,7 @@ class DisYouApp extends StatelessWidget {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: disYouPurple, width: 1.4),
+            borderSide: const BorderSide(color: discYouPurple, width: 1.4),
           ),
         ),
       ),
@@ -90,7 +90,7 @@ class SupabaseSetupScreen extends StatelessWidget {
                   const _BrandMark(),
                   const SizedBox(height: 24),
                   const Text(
-                    'DisYou почти готов',
+                    'DiscYou почти готов',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
                   ),
@@ -144,13 +144,13 @@ class _BrandMark extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(25),
         gradient: const LinearGradient(
-          colors: [disYouPurple, disYouPink],
+          colors: [discYouPurple, discYouPink],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         boxShadow: [
           BoxShadow(
-            color: disYouPurple.withOpacity(0.32),
+            color: discYouPurple.withOpacity(0.32),
             blurRadius: 28,
             spreadRadius: 2,
           ),
@@ -262,7 +262,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   const Center(child: _BrandMark()),
                   const SizedBox(height: 20),
                   const Text(
-                    'DisYou',
+                    'DiscYou',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 36, fontWeight: FontWeight.w800),
                   ),
@@ -325,7 +325,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
-                          colors: [disYouPurple, disYouPink],
+                          colors: [discYouPurple, discYouPink],
                         ),
                         borderRadius: BorderRadius.circular(16),
                       ),
@@ -397,7 +397,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final user = Supabase.instance.client.auth.currentUser;
     final value = user?.userMetadata?['username'];
     if (value is String && value.isNotEmpty) return '@$value';
-    return user?.email ?? 'Пользователь DisYou';
+    return user?.email ?? 'Пользователь DiscYou';
   }
 
   Future<void> _signOut() async {
@@ -423,9 +423,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: disYouBackground,
+        backgroundColor: discYouBackground,
         title: const Text(
-          'DisYou',
+          'DiscYou',
           style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.3),
         ),
         actions: [
@@ -438,8 +438,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
       ),
       body: pages[_selectedIndex],
       bottomNavigationBar: NavigationBar(
-        backgroundColor: disYouSurface,
-        indicatorColor: disYouPurple.withOpacity(0.25),
+        backgroundColor: discYouSurface,
+        indicatorColor: discYouPurple.withOpacity(0.25),
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() => _selectedIndex = index),
         destinations: const [
@@ -539,7 +539,7 @@ class _HomeTabState extends State<_HomeTab> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: disYouSurface,
+        backgroundColor: discYouSurface,
         title: const Text('Новое сообщество'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -615,7 +615,7 @@ class _HomeTabState extends State<_HomeTab> {
                 colors: [Color(0xFF39205F), Color(0xFF211431)],
                 begin: Alignment.topLeft, end: Alignment.bottomRight,
               ),
-              border: Border.all(color: disYouPurple.withOpacity(0.35)),
+              border: Border.all(color: discYouPurple.withOpacity(0.35)),
             ),
             child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -666,7 +666,7 @@ class _HomeTabState extends State<_HomeTab> {
               }
               return Column(
                 children: items.map((community) => Card(
-                  color: disYouSurface,
+                  color: discYouSurface,
                   child: ListTile(
                     leading: const CircleAvatar(
                       backgroundColor: Color(0xFF39205F),
@@ -747,7 +747,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                 letterSpacing: 1.2)),
               const SizedBox(height: 10),
               ...channels.map((channel) => ListTile(
-                leading: const Icon(Icons.tag, color: disYouPurple),
+                leading: const Icon(Icons.tag, color: discYouPurple),
                 title: Text(channel['name'] as String),
                 subtitle: Text((channel['description'] as String?) ?? ''),
                 onTap: () => Navigator.push(context, MaterialPageRoute(
@@ -850,7 +850,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
-                          color: mine ? const Color(0xFF39205F) : disYouSurface,
+                          color: mine ? const Color(0xFF39205F) : discYouSurface,
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Text(message['content'] as String),
@@ -903,7 +903,7 @@ class _InfoPanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: disYouSurface,
+        color: discYouSurface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withOpacity(0.07)),
       ),
@@ -934,7 +934,7 @@ class _SimpleTab extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 54, color: disYouPurple),
+            Icon(icon, size: 54, color: discYouPurple),
             const SizedBox(height: 18),
             Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
