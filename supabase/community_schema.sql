@@ -1,4 +1,4 @@
--- DisYou community, channel and realtime text-message schema.
+-- DiscYou community, channel and realtime text-message schema.
 -- Run after supabase/schema.sql in Supabase SQL Editor.
 -- Safe to run more than once.
 
@@ -46,7 +46,6 @@ alter table public.community_members enable row level security;
 alter table public.channels enable row level security;
 alter table public.messages enable row level security;
 
-
 create or replace function public.is_community_member(p_community_id uuid)
 returns boolean
 language sql
@@ -55,8 +54,10 @@ security definer
 set search_path = ''
 as $function$
   select exists (
-    select 1 from public.community_members m
-    where m.community_id = p_community_id and m.user_id = auth.uid()
+    select 1
+    from public.community_members m
+    where m.community_id = p_community_id
+      and m.user_id = auth.uid()
   );
 $function$;
 
@@ -64,34 +65,32 @@ revoke all on function public.is_community_member(uuid) from public;
 revoke all on function public.is_community_member(uuid) from anon;
 grant execute on function public.is_community_member(uuid) to authenticated;
 
-
 drop policy if exists "Members can view their communities" on public.communities;
 create policy "Members can view their communities"
 on public.communities for select to authenticated
-using (public.is_community_member(communities.id));
+using (public.is_community_member(id));
 
 drop policy if exists "Members can view community membership" on public.community_members;
 create policy "Members can view community membership"
 on public.community_members for select to authenticated
-using (public.is_community_member(community_members.community_id));
+using (public.is_community_member(community_id));
 
 drop policy if exists "Members can view channels" on public.channels;
 create policy "Members can view channels"
 on public.channels for select to authenticated
-using (exists (
-  select 1 from public.community_members m
-  where m.community_id = channels.community_id and m.user_id = auth.uid()
-));
+using (public.is_community_member(community_id));
 
 drop policy if exists "Members can view channel messages" on public.messages;
 create policy "Members can view channel messages"
 on public.messages for select to authenticated
-using (exists (
-  select 1
-  from public.channels c
-  join public.community_members m on m.community_id = c.community_id
-  where c.id = messages.channel_id and m.user_id = auth.uid()
-));
+using (
+  exists (
+    select 1
+    from public.channels c
+    where c.id = messages.channel_id
+      and public.is_community_member(c.community_id)
+  )
+);
 
 drop policy if exists "Members can send channel messages" on public.messages;
 create policy "Members can send channel messages"
@@ -101,13 +100,13 @@ with check (
   and exists (
     select 1
     from public.channels c
-    join public.community_members m on m.community_id = c.community_id
-    where c.id = messages.channel_id and m.user_id = auth.uid()
+    where c.id = messages.channel_id
+      and public.is_community_member(c.community_id)
   )
 );
 
-drop policy if exists "Authors can delete own messages" on public.messages;
-create policy "Authors can delete own messages"
+drop policy if exists "Authors and moderators can delete messages" on public.messages;
+create policy "Authors and moderators can delete messages"
 on public.messages for delete to authenticated
 using (
   author_id = auth.uid()
@@ -129,16 +128,25 @@ set search_path = ''
 as $$
 declare
   new_community_id uuid;
+  clean_name text;
+  clean_description text;
 begin
   if auth.uid() is null then
     raise exception 'Authentication required';
   end if;
-  if char_length(trim(p_name)) not between 2 and 64 then
+
+  clean_name := trim(coalesce(p_name, ''));
+  clean_description := trim(coalesce(p_description, ''));
+
+  if char_length(clean_name) not between 2 and 64 then
     raise exception 'Community name must be 2 to 64 characters';
+  end if;
+  if char_length(clean_description) > 500 then
+    raise exception 'Community description must be at most 500 characters';
   end if;
 
   insert into public.communities(name, description, owner_id)
-  values (trim(p_name), coalesce(trim(p_description), ''), auth.uid())
+  values (clean_name, clean_description, auth.uid())
   returning id into new_community_id;
 
   insert into public.community_members(community_id, user_id, role)
@@ -163,6 +171,8 @@ set search_path = ''
 as $$
 declare
   new_channel_id uuid;
+  clean_name text;
+  clean_description text;
 begin
   if auth.uid() is null then
     raise exception 'Authentication required';
@@ -170,8 +180,21 @@ begin
   if p_community_id is null then
     raise exception 'Community is required';
   end if;
-  if char_length(trim(coalesce(p_name, ''))) not between 2 and 40
-     or trim(p_name) !~ '^[A-Za-z0-9-]+
+
+  clean_name := lower(trim(coalesce(p_name, '')));
+  clean_description := trim(coalesce(p_description, ''));
+
+  if char_length(clean_name) not between 2 and 40
+     or clean_name !~ '^[a-z0-9-]+$' then
+    raise exception 'Channel name must be 2 to 40 characters using letters, numbers or hyphens';
+  end if;
+  if char_length(clean_description) > 300 then
+    raise exception 'Channel description must be at most 300 characters';
+  end if;
+
+  if not exists (
+    select 1
+    from public.community_members m
     where m.community_id = p_community_id
       and m.user_id = auth.uid()
       and m.role in ('owner', 'moderator')
@@ -180,15 +203,13 @@ begin
   end if;
 
   insert into public.channels(community_id, name, description, created_by)
-  values (p_community_id, lower(trim(p_name)), coalesce(trim(p_description), ''), auth.uid())
+  values (p_community_id, clean_name, clean_description, auth.uid())
   returning id into new_channel_id;
 
   return new_channel_id;
 end;
 $$;
 
-grant select on public.communities, public.community_members, public.channels, public.messages to authenticated;
-grant insert, delete on public.messages to authenticated;
 revoke all on function public.create_community(text, text) from public;
 revoke all on function public.create_community(text, text) from anon;
 revoke all on function public.create_channel(uuid, text, text) from public;
@@ -196,44 +217,10 @@ revoke all on function public.create_channel(uuid, text, text) from anon;
 grant execute on function public.create_community(text, text) to authenticated;
 grant execute on function public.create_channel(uuid, text, text) to authenticated;
 
--- Enable Supabase Realtime delivery for messages (ignore if already included).
-do $$
-begin
-  alter publication supabase_realtime add table public.messages;
-exception
-  when duplicate_object then null;
-  when undefined_object then null;
-end;
-$$;
- then
-    raise exception 'Channel name must be 2 to 40 characters using letters, numbers or hyphens';
-  end if;
-  if char_length(coalesce(p_description, '')) > 300 then
-    raise exception 'Channel description must be at most 300 characters';
-  end if;
-  if not exists (
-    select 1 from public.community_members m
-    where m.community_id = p_community_id
-      and m.user_id = auth.uid()
-      and m.role in ('owner', 'moderator')
-  ) then
-    raise exception 'Only community moderators can create channels';
-  end if;
-
-  insert into public.channels(community_id, name, description, created_by)
-  values (p_community_id, lower(trim(p_name)), coalesce(trim(p_description), ''), auth.uid())
-  returning id into new_channel_id;
-
-  return new_channel_id;
-end;
-$$;
-
 grant select on public.communities, public.community_members, public.channels, public.messages to authenticated;
 grant insert, delete on public.messages to authenticated;
-grant execute on function public.create_community(text, text) to authenticated;
-grant execute on function public.create_channel(uuid, text, text) to authenticated;
 
--- Enable Supabase Realtime delivery for messages (ignore if already included).
+-- Enable Supabase Realtime delivery for messages; ignore if already included.
 do $$
 begin
   alter publication supabase_realtime add table public.messages;
