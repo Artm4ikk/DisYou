@@ -11,12 +11,6 @@ const Color discYouPink = Color(0xFFE45BFF);
 
 bool isValidDiscYouUsername(String username) =>
     RegExp(r'^[a-z0-9_]{3,24}$').hasMatch(username);
-
-bool isValidDiscYouMessage(String content) {
-  final normalized = content.trim();
-  return normalized.isNotEmpty && normalized.length <= 4000;
-}
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -1055,35 +1049,18 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
 
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
-    if (_sending || text.isEmpty) return;
-    if (!isValidDiscYouMessage(text)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Сообщение не должно превышать 4000 символов.')),
-      );
-      return;
-    }
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Сессия завершена. Войди снова.')),
-      );
-      return;
-    }
-
+    if (text.isEmpty || _sending) return;
     setState(() => _sending = true);
     try {
       await Supabase.instance.client.from('messages').insert({
         'channel_id': widget.channelId,
-        'author_id': user.id,
+        'author_id': Supabase.instance.client.auth.currentUser!.id,
         'content': text,
       });
       _messageController.clear();
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось отправить сообщение: $error')),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось отправить сообщение: $error')));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
