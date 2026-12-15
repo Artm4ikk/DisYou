@@ -2,6 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:discyou/main.dart';
 
 void main() {
+  test('email validation accepts a basic email address', () {
+    expect(isValidDiscYouEmail('user@example.com'), isTrue);
+    expect(isValidDiscYouEmail(' first.last+tag@example.co.uk '), isTrue);
+    expect(isValidDiscYouEmail(''), isFalse);
+    expect(isValidDiscYouEmail('missing-at.example.com'), isFalse);
+    expect(isValidDiscYouEmail('user@localhost'), isFalse);
+    expect(isValidDiscYouEmail('user@@example.com'), isFalse);
+    expect(isValidDiscYouEmail('user name@example.com'), isFalse);
+  });
+
   test('username validation accepts only 3-24 lowercase letters, digits and underscores', () {
     expect(isValidDiscYouUsername('disc_you_24'), isTrue);
     expect(isValidDiscYouUsername('abc'), isTrue);
