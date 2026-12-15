@@ -114,7 +114,7 @@ drop policy if exists "Authors and moderators can delete messages" on public.mes
 create policy "Authors and moderators can delete messages"
 on public.messages for delete to authenticated
 using (
-  author_id = auth.uid()
+  author_id = (select auth.uid())
   or exists (
     select 1
     from public.channels c
