@@ -453,11 +453,130 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 }
 
-class _ProfileTab extends StatelessWidget {
+class _ProfileTab extends StatefulWidget {
   const _ProfileTab({required this.username, required this.onSignOut});
 
   final String username;
   final Future<void> Function() onSignOut;
+
+  @override
+  State<_ProfileTab> createState() => _ProfileTabState();
+}
+
+class _ProfileTabState extends State<_ProfileTab> {
+  late String _username;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _username = widget.username;
+    _loadUsername();
+  }
+
+  Future<void> _loadUsername() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final profile = await Supabase.instance.client
+          .from('profiles')
+          .select('username')
+          .eq('id', user.id)
+          .maybeSingle();
+      final value = profile?['username'];
+      if (mounted && value is String && value.isNotEmpty) {
+        setState(() => _username = '@$value');
+      }
+    } catch (error) {
+      debugPrint('Profile load failed: $error');
+    }
+  }
+
+  Future<void> _editUsername() async {
+    final controller = TextEditingController(
+      text: _username.replaceFirst('@', ''),
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        title: const Text('Изменить username'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          autocorrect: false,
+          textCapitalization: TextCapitalization.none,
+          maxLength: 24,
+          decoration: const InputDecoration(
+            prefixText: '@',
+            hintText: 'username',
+            helperText: '3–24 символа: a-z, 0-9 и _',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      controller.dispose();
+      return;
+    }
+
+    final username = controller.text.trim().toLowerCase();
+    controller.dispose();
+    if (!RegExp(r'^[a-z0-9_]{3,24}$').hasMatch(username)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Username должен содержать 3–24 символа: a-z, 0-9 и _.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) throw Exception('Сессия завершена. Войди снова.');
+      await Supabase.instance.client
+          .from('profiles')
+          .update({'username': username})
+          .eq('id', user.id);
+
+      // Keep the auth metadata in sync for places that display the username.
+      try {
+        await Supabase.instance.client.auth.updateUser(
+          UserAttributes(data: {'username': username}),
+        );
+      } catch (error) {
+        debugPrint('Username metadata refresh failed: $error');
+      }
+
+      if (!mounted) return;
+      setState(() => _username = '@$username');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Username обновлён.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final details = error.toString().toLowerCase();
+      final message = details.contains('duplicate') || details.contains('23505')
+          ? 'Этот username уже занят.'
+          : 'Не удалось изменить username. Проверь подключение и попробуй снова.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -473,12 +592,30 @@ class _ProfileTab extends StatelessWidget {
               child: Icon(Icons.person, size: 42, color: Color(0xFFD8BFFF)),
             ),
             const SizedBox(height: 16),
-            const Text('Твой профиль', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+            const Text(
+              'Твой профиль',
+              style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 8),
-            Text(username, style: const TextStyle(color: Color(0xFFC7A6FF), fontSize: 16)),
-            const SizedBox(height: 24),
+            Text(
+              _username,
+              style: const TextStyle(color: Color(0xFFC7A6FF), fontSize: 16),
+            ),
+            const SizedBox(height: 18),
             OutlinedButton.icon(
-              onPressed: onSignOut,
+              onPressed: _saving ? null : _editUsername,
+              icon: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.edit_outlined),
+              label: const Text('Изменить username'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _saving ? null : widget.onSignOut,
               icon: const Icon(Icons.logout),
               label: const Text('Выйти из аккаунта'),
             ),
