@@ -231,7 +231,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   String _friendlyAuthError(String message) {
     final lower = message.toLowerCase();
     if (lower.contains('already registered') || lower.contains('already exists')) {
-      return 'Этот email или username уже используется.';
+      return 'Этот email уже зарегистрирован.';
+    }
+    if (lower.contains('database error saving new user') ||
+        lower.contains('duplicate key') ||
+        lower.contains('profiles_username')) {
+      return 'Этот username уже занят. Выбери другой.';
     }
     if (lower.contains('invalid login credentials')) {
       return 'Неверный email или пароль.';
