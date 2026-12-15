@@ -72,4 +72,6 @@ create trigger profiles_set_updated_at
 revoke all on function public.set_updated_at() from public;
 revoke all on function public.set_updated_at() from anon;
 
-grant select, update on public.profiles to authenticated;
+grant select on public.profiles to authenticated;
+revoke update on public.profiles from authenticated;
+grant update (username) on public.profiles to authenticated;
