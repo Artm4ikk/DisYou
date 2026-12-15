@@ -19,14 +19,14 @@ alter table public.profiles enable row level security;
 
 drop policy if exists "Profiles are visible to everyone" on public.profiles;
 create policy "Profiles are visible to everyone"
-  on public.profiles for select
+  on public.profiles for select to authenticated
   using (true);
 
 drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile"
-  on public.profiles for update
-  using (auth.uid() = id)
-  with check (auth.uid() = id);
+  on public.profiles for update to authenticated
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
 
 create or replace function public.handle_new_user()
 returns trigger
