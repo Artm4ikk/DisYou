@@ -2260,18 +2260,35 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
 
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (_sending || text.isEmpty) return;
+    if (!isValidDiscYouMessage(text)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Сообщение не должно превышать 4000 символов.')),
+      );
+      return;
+    }
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Сессия завершена. Войди снова.')),
+      );
+      return;
+    }
+
     setState(() => _sending = true);
     try {
       await Supabase.instance.client.from('messages').insert({
         'channel_id': widget.channelId,
-        'author_id': Supabase.instance.client.auth.currentUser!.id,
+        'author_id': user.id,
         'content': text,
       });
       _messageController.clear();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось отправить сообщение: $error')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось отправить сообщение: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
