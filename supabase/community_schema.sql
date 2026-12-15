@@ -48,7 +48,7 @@ alter table public.messages enable row level security;
 
 -- Keep the membership-check helper outside the exposed public API schema.
 create schema if not exists private;
-revoke all on schema private from public;
+revoke all on schema private from public, anon;
 grant usage on schema private to authenticated;
 
 create or replace function private.is_community_member(p_community_id uuid)
@@ -101,7 +101,7 @@ drop policy if exists "Members can send channel messages" on public.messages;
 create policy "Members can send channel messages"
 on public.messages for insert to authenticated
 with check (
-  author_id = auth.uid()
+  author_id = (select auth.uid())
   and exists (
     select 1
     from public.channels c
@@ -120,10 +120,12 @@ using (
     from public.channels c
     join public.community_members m on m.community_id = c.community_id
     where c.id = messages.channel_id
-      and m.user_id = auth.uid()
+      and m.user_id = (select auth.uid())
       and m.role in ('owner', 'moderator')
   )
 );
+
+drop function if exists public.is_community_member(uuid);
 
 create or replace function public.create_community(p_name text, p_description text default '')
 returns uuid
