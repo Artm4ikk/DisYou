@@ -2,6 +2,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:discyou/main.dart';
 
 void main() {
+  test('username validation accepts only 3-24 lowercase letters, digits and underscores', () {
+    expect(isValidDiscYouUsername('disc_you_24'), isTrue);
+    expect(isValidDiscYouUsername('abc'), isTrue);
+    expect(isValidDiscYouUsername('ab'), isFalse);
+    expect(isValidDiscYouUsername('UPPER'), isFalse);
+    expect(isValidDiscYouUsername('bad-name'), isFalse);
+    expect(isValidDiscYouUsername('name with spaces'), isFalse);
+    expect(isValidDiscYouUsername('a' * 25), isFalse);
+  });
+
+
   testWidgets('shows setup instructions when Supabase is not configured',
       (tester) async {
     await tester.pumpWidget(const DiscYouApp(configured: false));
