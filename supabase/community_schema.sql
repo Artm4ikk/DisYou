@@ -46,7 +46,12 @@ alter table public.community_members enable row level security;
 alter table public.channels enable row level security;
 alter table public.messages enable row level security;
 
-create or replace function public.is_community_member(p_community_id uuid)
+-- Keep the membership-check helper outside the exposed public API schema.
+create schema if not exists private;
+revoke all on schema private from public;
+grant usage on schema private to authenticated;
+
+create or replace function private.is_community_member(p_community_id uuid)
 returns boolean
 language sql
 stable
@@ -57,28 +62,28 @@ as $function$
     select 1
     from public.community_members m
     where m.community_id = p_community_id
-      and m.user_id = auth.uid()
+      and m.user_id = (select auth.uid())
   );
 $function$;
 
-revoke all on function public.is_community_member(uuid) from public;
-revoke all on function public.is_community_member(uuid) from anon;
-grant execute on function public.is_community_member(uuid) to authenticated;
+revoke all on function private.is_community_member(uuid) from public;
+revoke all on function private.is_community_member(uuid) from anon;
+grant execute on function private.is_community_member(uuid) to authenticated;
 
 drop policy if exists "Members can view their communities" on public.communities;
 create policy "Members can view their communities"
 on public.communities for select to authenticated
-using (public.is_community_member(id));
+using (private.is_community_member(id));
 
 drop policy if exists "Members can view community membership" on public.community_members;
 create policy "Members can view community membership"
 on public.community_members for select to authenticated
-using (public.is_community_member(community_id));
+using (private.is_community_member(community_id));
 
 drop policy if exists "Members can view channels" on public.channels;
 create policy "Members can view channels"
 on public.channels for select to authenticated
-using (public.is_community_member(community_id));
+using (private.is_community_member(community_id));
 
 drop policy if exists "Members can view channel messages" on public.messages;
 create policy "Members can view channel messages"
@@ -88,7 +93,7 @@ using (
     select 1
     from public.channels c
     where c.id = messages.channel_id
-      and public.is_community_member(c.community_id)
+      and private.is_community_member(c.community_id)
   )
 );
 
@@ -101,7 +106,7 @@ with check (
     select 1
     from public.channels c
     where c.id = messages.channel_id
-      and public.is_community_member(c.community_id)
+      and private.is_community_member(c.community_id)
   )
 );
 
