@@ -2,40 +2,49 @@
 
 **Your community. Your vibe.**
 
-DiscYou is a cross-platform community app being built with Flutter and Supabase.
+DiscYou is a cross-platform community and messaging app in active development, built with Flutter and Supabase.
 
-## Current alpha foundation
+## Implemented in the current code
 
-- Flutter application scaffold
-- Neon-purple visual theme
-- Email/password registration and login integration
-- Unique `@username` captured during registration
-- Profile table protected by Supabase Row Level Security
-- Basic home, discovery, chats and profile navigation
+- Neon-purple Flutter interface and app navigation.
+- Email/password sign-up and sign-in through Supabase Auth.
+- Username captured during registration.
+- Profile records created by a database trigger.
+- Community creation and membership.
+- Default `#general` channel on new communities.
+- Channel list and realtime text-message screen (requires the community SQL migration to be applied).
+
+These features are a development foundation. They have not yet been end-to-end tested against the live Supabase project.
 
 ## Technology
 
-- Flutter
-- Supabase Auth and Postgres
-- WebRTC planned for voice/video features
+- Flutter / Dart
+- Supabase Auth, Postgres, Row Level Security and Realtime
+- WebRTC provider to be selected for voice/video in a later stage
 
 ## Supabase setup
 
-1. Create a Supabase project.
-2. Open **SQL Editor** in the Supabase dashboard.
-3. Run the SQL in `supabase/schema.sql`.
-4. Copy the Project URL and the anon/publishable key from the project's API settings.
-5. Run the app with:
+In the Supabase Dashboard -> SQL Editor, run these scripts in order:
+
+1. `supabase/schema.sql`
+2. `supabase/community_schema.sql`
+
+The second script creates communities, memberships, channels, messages and their access policies.
+
+For local development:
 
 ```bash
+flutter create --platforms=android,ios,web .
 flutter pub get
-flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLIC_ANON_KEY
+flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLIC_PUBLISHABLE_KEY
 ```
 
-Use only the anon/publishable key in the mobile client. Never embed the database password or service_role key in the app or commit them to Git.
+Use only the public anon/publishable key in the client. Never embed a database password or `service_role` key in the app or commit them to Git.
 
-Email confirmation may be enabled in Supabase Auth. If enabled, a new user must confirm their email before the first login.
+Email confirmation may be enabled in Supabase Auth. If enabled, a new user must confirm their email before signing in.
 
-## Important status
+## Current limitations
 
-This is an early alpha foundation, not a finished messenger. Real-time messages, servers, channels, invites, moderation, push notifications, voice/video and production security hardening are still to be implemented and tested.
+This is not yet a complete messenger. Direct messages, friend discovery, invite links, full role/permission management, media uploads, push notifications, voice/video calls, screen sharing, bots, marketplace, premium features and production security hardening remain future implementation work.
+
+The GitHub Actions workflow currently performs dependency installation, static analysis and widget tests only. APK generation is intentionally deferred until the application is ready for its final build.
