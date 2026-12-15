@@ -555,7 +555,9 @@ class _ProfileTabState extends State<_ProfileTab> {
       await Supabase.instance.client
           .from('profiles')
           .update({'username': username})
-          .eq('id', user.id);
+          .eq('id', user.id)
+          .select('username')
+          .single();
 
       // Keep the auth metadata in sync for places that display the username.
       try {
