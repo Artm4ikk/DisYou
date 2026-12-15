@@ -12,6 +12,16 @@ const Color discYouPink = Color(0xFFE45BFF);
 bool isValidDiscYouUsername(String username) =>
     RegExp(r'^[a-z0-9_]{3,24}$').hasMatch(username);
 
+bool isValidDiscYouEmail(String email) {
+  final value = email.trim();
+  final at = value.indexOf('@');
+  if (at <= 0 || at != value.lastIndexOf('@') || value.contains(' ')) {
+    return false;
+  }
+  final domain = value.substring(at + 1);
+  return domain.contains('.') && !domain.startsWith('.') && !domain.endsWith('.');
+}
+
 bool isValidDiscYouMessage(String content) {
   final normalized = content.trim();
   return normalized.isNotEmpty && normalized.length <= 4000;
@@ -197,8 +207,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final password = _passwordController.text;
     final username = _usernameController.text.trim().toLowerCase();
 
-    if (email.isEmpty || password.length < 8) {
-      _showMessage('Укажи email и пароль минимум из 8 символов.');
+    if (!isValidDiscYouEmail(email)) {
+      _showMessage('Укажи корректный адрес электронной почты.');
+      return;
+    }
+    if (password.length < 8) {
+      _showMessage('Пароль должен содержать минимум 8 символов.');
       return;
     }
     if (_isRegister &&
