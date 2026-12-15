@@ -1094,7 +1094,7 @@ class _SimpleTab extends StatelessWidget {
     setState(() => _saving = true);
     try {
       final user = Supabase.instance.client.auth.currentUser;
-      if (user == null) throw const AuthException('Сессия завершена. Войди снова.');
+      if (user == null) throw Exception('Сессия завершена. Войди снова.');
       await Supabase.instance.client
           .from('profiles')
           .update({'username': username})
