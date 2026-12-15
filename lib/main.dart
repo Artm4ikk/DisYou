@@ -706,12 +706,22 @@ class CommunityDetailScreen extends StatefulWidget {
 }
 
 class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
+  final _channelNameController = TextEditingController();
+  final _channelDescriptionController = TextEditingController();
   late Future<List<Map<String, dynamic>>> _channels;
+  bool _creating = false;
 
   @override
   void initState() {
     super.initState();
     _channels = _loadChannels();
+  }
+
+  @override
+  void dispose() {
+    _channelNameController.dispose();
+    _channelDescriptionController.dispose();
+    super.dispose();
   }
 
   Future<List<Map<String, dynamic>>> _loadChannels() async {
@@ -722,10 +732,95 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     return rows.map<Map<String, dynamic>>((row) => row).toList();
   }
 
+  Future<void> _showCreateChannelDialog() async {
+    _channelNameController.clear();
+    _channelDescriptionController.clear();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        title: const Text('Создать канал'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _channelNameController,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                hintText: 'Название: например, news',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _channelDescriptionController,
+              maxLength: 300,
+              decoration: const InputDecoration(
+                hintText: 'Описание (необязательно)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Создать'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final name = _channelNameController.text.trim().toLowerCase();
+    if (!RegExp(r'^[a-z0-9-]{2,40}$').hasMatch(name)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Название: 2–40 символов, латинские буквы, цифры и дефис.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _creating = true);
+    try {
+      await Supabase.instance.client.rpc('create_channel', params: {
+        'p_community_id': widget.communityId,
+        'p_name': name,
+        'p_description': _channelDescriptionController.text.trim(),
+      });
+      setState(() => _channels = _loadChannels());
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Канал создан.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось создать канал: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _creating = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.communityName)),
+      appBar: AppBar(
+        title: Text(widget.communityName),
+        actions: [
+          IconButton(
+            tooltip: 'Создать канал',
+            onPressed: _creating ? null : _showCreateChannelDialog,
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _channels,
         builder: (context, snapshot) {
@@ -733,18 +828,27 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            return Center(child: Text('Ошибка загрузки каналов: ${snapshot.error}'));
+            return Center(
+              child: Text('Ошибка загрузки каналов: ${snapshot.error}'),
+            );
           }
           final channels = snapshot.data ?? [];
           if (channels.isEmpty) {
-            return const Center(child: Text('В этом сообществе пока нет каналов.'));
+            return const Center(
+              child: Text('Каналов пока нет. Нажми +, чтобы создать первый.'),
+            );
           }
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Text('ТЕКСТОВЫЕ КАНАЛЫ', style: TextStyle(
-                color: Color(0xFFC7A6FF), fontWeight: FontWeight.bold,
-                letterSpacing: 1.2)),
+              const Text(
+                'ТЕКСТОВЫЕ КАНАЛЫ',
+                style: TextStyle(
+                  color: Color(0xFFC7A6FF),
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                ),
+              ),
               const SizedBox(height: 10),
               ...channels.map((channel) => ListTile(
                 leading: const Icon(Icons.tag, color: discYouPurple),
