@@ -49,6 +49,10 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
+-- Trigger functions are not intended to be called directly by API roles.
+revoke all on function public.handle_new_user() from public;
+revoke all on function public.handle_new_user() from anon;
+
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
@@ -64,5 +68,8 @@ drop trigger if exists profiles_set_updated_at on public.profiles;
 create trigger profiles_set_updated_at
   before update on public.profiles
   for each row execute procedure public.set_updated_at();
+
+revoke all on function public.set_updated_at() from public;
+revoke all on function public.set_updated_at() from anon;
 
 grant select, update on public.profiles to authenticated;
