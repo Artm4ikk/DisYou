@@ -707,11 +707,21 @@ class CommunityDetailScreen extends StatefulWidget {
 
 class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
   late Future<List<Map<String, dynamic>>> _channels;
+  final _channelNameController = TextEditingController();
+  final _channelDescriptionController = TextEditingController();
+  bool _creatingChannel = false;
 
   @override
   void initState() {
     super.initState();
     _channels = _loadChannels();
+  }
+
+  @override
+  void dispose() {
+    _channelNameController.dispose();
+    _channelDescriptionController.dispose();
+    super.dispose();
   }
 
   Future<List<Map<String, dynamic>>> _loadChannels() async {
@@ -722,10 +732,275 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     return rows.map<Map<String, dynamic>>((row) => row).toList();
   }
 
+  Future<void> _showCreateChannelDialog() async {
+    _channelNameController.clear();
+    _channelDescriptionController.clear();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        title: const Text('Создать канал'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _channelNameController,
+              maxLength: 40,
+              decoration: const InputDecoration(hintText: 'Название: например, news'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _channelDescriptionController,
+              maxLength: 300,
+              decoration: const InputDecoration(hintText: 'Описание (необязательно)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Создать'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final name = _channelNameController.text.trim().toLowerCase();
+    if (!RegExp(r'^[a-z0-9-]{2,40}
+
+class ChannelChatScreen extends StatefulWidget {
+  const ChannelChatScreen({
+    super.key, required this.channelId, required this.channelName,
+  });
+
+  final String channelId;
+  final String channelName;
+
+  @override
+  State<ChannelChatScreen> createState() => _ChannelChatScreenState();
+}
+
+class _ChannelChatScreenState extends State<ChannelChatScreen> {
+  final _messageController = TextEditingController();
+  bool _sending = false;
+  late final Stream<List<Map<String, dynamic>>> _messageStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _messageStream = Supabase.instance.client.from('messages')
+      .stream(primaryKey: ['id'])
+      .eq('channel_id', widget.channelId)
+      .order('created_at');
+  }
+
+  @override
+  void dispose() {
+    _messageController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendMessage() async {
+    final text = _messageController.text.trim();
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await Supabase.instance.client.from('messages').insert({
+        'channel_id': widget.channelId,
+        'author_id': Supabase.instance.client.auth.currentUser!.id,
+        'content': text,
+      });
+      _messageController.clear();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось отправить сообщение: $error')));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.communityName)),
+      appBar: AppBar(title: Text('# ${widget.channelName}')),
+      body: Column(
+        children: [
+          Expanded(
+            child: StreamBuilder<List<Map<String, dynamic>>>(
+              stream: _messageStream,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) return Center(
+                  child: Text('Ошибка загрузки сообщений: ${snapshot.error}'));
+                if (!snapshot.hasData) return const Center(
+                  child: CircularProgressIndicator());
+                final messages = snapshot.data!;
+                if (messages.isEmpty) return const Center(
+                  child: Text('Пока нет сообщений. Начни разговор!'));
+                final ordered = messages.reversed.toList();
+                return ListView.builder(
+                  reverse: true,
+                  padding: const EdgeInsets.all(16),
+                  itemCount: ordered.length,
+                  itemBuilder: (context, index) {
+                    final message = ordered[index];
+                    final mine = message['author_id'] ==
+                      Supabase.instance.client.auth.currentUser!.id;
+                    return Align(
+                      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 320),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: mine ? const Color(0xFF39205F) : discYouSurface,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Text(message['content'] as String),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(child: TextField(
+                    controller: _messageController,
+                    minLines: 1, maxLines: 4, maxLength: 4000,
+                    decoration: const InputDecoration(
+                      hintText: 'Написать сообщение…', counterText: ''),
+                    onSubmitted: (_) => _sendMessage(),
+                  )),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _sending ? null : _sendMessage,
+                    icon: _sending
+                      ? const SizedBox(width: 18, height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.send_rounded),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoPanel extends StatelessWidget {
+  const _InfoPanel({required this.title, required this.text});
+
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: discYouSurface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withOpacity(0.07)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 7),
+          Text(text, style: const TextStyle(color: Colors.white54, height: 1.4)),
+        ],
+      ),
+    );
+  }
+}
+
+class _SimpleTab extends StatelessWidget {
+  const _SimpleTab({required this.icon, required this.title, required this.subtitle});
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 54, color: discYouPurple),
+            const SizedBox(height: 18),
+            Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+).hasMatch(name)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Название: 2–40 символов, латиница, цифры и дефис.')),
+      );
+      return;
+    }
+
+    setState(() => _creatingChannel = true);
+    try {
+      await Supabase.instance.client.rpc('create_channel', params: {
+        'p_community_id': widget.communityId,
+        'p_name': name,
+        'p_description': _channelDescriptionController.text.trim(),
+      });
+      if (!mounted) return;
+      setState(() => _channels = _loadChannels());
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Канал создан.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось создать канал: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _creatingChannel = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.communityName),
+        actions: [
+          IconButton(
+            tooltip: 'Создать канал',
+            onPressed: _creatingChannel ? null : _showCreateChannelDialog,
+            icon: _creatingChannel
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.add),
+          ),
+        ],
+      ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _channels,
         builder: (context, snapshot) {
@@ -736,9 +1011,6 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
             return Center(child: Text('Ошибка загрузки каналов: ${snapshot.error}'));
           }
           final channels = snapshot.data ?? [];
-          if (channels.isEmpty) {
-            return const Center(child: Text('В этом сообществе пока нет каналов.'));
-          }
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -746,6 +1018,11 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                 color: Color(0xFFC7A6FF), fontWeight: FontWeight.bold,
                 letterSpacing: 1.2)),
               const SizedBox(height: 10),
+              if (channels.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Text('В этом сообществе пока нет каналов.'),
+                ),
               ...channels.map((channel) => ListTile(
                 leading: const Icon(Icons.tag, color: discYouPurple),
                 title: Text(channel['name'] as String),
