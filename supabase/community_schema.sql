@@ -53,12 +53,12 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $function$
   select exists (
     select 1 from public.community_members m
     where m.community_id = p_community_id and m.user_id = auth.uid()
   );
-$;
+$function$;
 
 grant execute on function public.is_community_member(uuid) to authenticated;
 
