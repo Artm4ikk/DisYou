@@ -8,13 +8,14 @@ DiscYou is a cross-platform community and messaging app in active development, b
 
 - Neon-purple Flutter interface and app navigation.
 - Email/password sign-up and sign-in through Supabase Auth.
-- Username captured during registration.
+- Username captured during registration and editable from the profile screen.
+- Client-side validation for usernames and channel-message length (up to 4,000 characters).
 - Profile records created by a database trigger.
 - Community creation and membership.
 - Default `#general` channel on new communities.
 - Channel list and realtime text-message screen (requires the community SQL migration to be applied).
 
-These features are a development foundation. They have not yet been end-to-end tested against the live Supabase project.
+These features are a development foundation. Flutter static analysis and automated widget/unit tests run in GitHub Actions; the full registration, profile, community and realtime chat flows still need end-to-end testing against real user accounts.
 
 ## Technology
 
