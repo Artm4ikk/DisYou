@@ -1,8 +1,8 @@
-# DisYou
+# DiscYou
 
 **Your community. Your vibe.**
 
-DisYou is a cross-platform community app being built with Flutter and Supabase.
+DiscYou is a cross-platform community app being built with Flutter and Supabase.
 
 ## Current alpha foundation
 
