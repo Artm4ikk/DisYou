@@ -23,7 +23,22 @@ jobs:
       - name: Download DiscYou app artwork
         run: |
           mkdir -p assets
-          curl --fail --location --silent --show-error "https://i.ibb.co/VWSW8447/IMG-20261216-191413-414.jpg" --output assets/discyou_icon.jpg
+          if ! curl --retry 2 --retry-delay 2 --connect-timeout 15 --max-time 45 --fail --location --silent --show-error "https://i.ibb.co/VWSW8447/IMG-20261216-191413-414.jpg" --output assets/discyou_icon.jpg || ! test -s assets/discyou_icon.jpg; then
+            echo "Artwork host unavailable; generating a branded fallback icon so the APK build can continue."
+            python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          image = Image.new("RGB", (512, 512), "#0B0814")
+          draw = ImageDraw.Draw(image)
+          draw.rounded_rectangle((36, 36, 476, 476), radius=112, fill="#25133F", outline="#9B5CFF", width=12)
+          draw.ellipse((92, 92, 420, 420), fill="#51277D", outline="#D8BFFF", width=8)
+          try:
+              font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 230)
+          except OSError:
+              font = ImageFont.load_default()
+          draw.text((256, 238), "D", font=font, anchor="mm", fill="#FFFFFF", stroke_width=2, stroke_fill="#D8BFFF")
+          image.save("assets/discyou_icon.jpg", quality=95)
+          PY
+          fi
           test -s assets/discyou_icon.jpg
           # Remove the black outer border while keeping the original artwork intact.
           python3 - <<'PY'
@@ -31,7 +46,6 @@ jobs:
           image = Image.open("assets/discyou_icon.jpg").convert("RGB")
           background = Image.new("RGB", image.size, (0, 0, 0))
           diff = ImageChops.difference(image, background)
-          # Ignore tiny compression noise in near-black border pixels.
           diff = diff.point(lambda value: 0 if value < 24 else 255)
           bounds = diff.getbbox()
           if bounds:
