@@ -2613,7 +2613,7 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
   Widget build(BuildContext context) {
     final initials = widget.otherName.trim().isEmpty
         ? '?'
-        : widget.otherName.trim().characters.first.toUpperCase();
+        : widget.otherName.trim()[0].toUpperCase();
     return Scaffold(
       backgroundColor: discYouBackground,
       body: Container(
@@ -2636,11 +2636,7 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
                     const Text('DiscYou · защищённый аудиозвонок',
                         style: TextStyle(color: Colors.white60, fontSize: 12)),
                     const Spacer(),
-                    IconButton(
-                      tooltip: 'Свернуть звонок',
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white70),
-                    ),
+                    const SizedBox(width: 8),
                   ],
                 ),
               ),
@@ -2675,7 +2671,7 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
               ),
               const SizedBox(height: 12),
               Text(_connectedAt == null ? _status : _formattedDuration,
-                  style: const TextStyle(fontSize: 17, color: Colors.white70, fontFeatures: [])),
+                  style: const TextStyle(fontSize: 17, color: Colors.white70)),
               const SizedBox(height: 8),
               if (_connectedAt != null)
                 const Text('Соединение установлено',
@@ -2709,14 +2705,7 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
                           active: _speakerOn,
                           onTap: _ending ? null : _toggleSpeaker,
                         ),
-                        _CallControl(
-                          icon: Icons.bluetooth_rounded,
-                          label: 'Bluetooth',
-                          active: false,
-                          onTap: null,
-                          disabledHint: 'Выбери Bluetooth-устройство в настройках Android',
-                        ),
-                      ],
+                       ],
                     ),
                     const SizedBox(height: 26),
                     SizedBox(
