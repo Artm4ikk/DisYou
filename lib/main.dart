@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -146,11 +148,178 @@ class AuthGate extends StatelessWidget {
       stream: Supabase.instance.client.auth.onAuthStateChange,
       builder: (context, snapshot) {
         final session = Supabase.instance.client.auth.currentSession;
-        if (session != null) return const CommunityScreen();
+        if (session != null) {
+          return IncomingCallWatcher(child: const CommunityScreen());
+        }
         return const WelcomeScreen();
       },
     );
   }
+}
+
+class IncomingCallWatcher extends StatefulWidget {
+  const IncomingCallWatcher({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<IncomingCallWatcher> createState() => _IncomingCallWatcherState();
+}
+
+class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
+  StreamSubscription<List<Map<String, dynamic>>>? _subscription;
+  Timer? _ringTimer;
+  String? _activeCallId;
+  bool _dialogOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _listenForCalls();
+  }
+
+  void _listenForCalls() {
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return;
+    _subscription = db.from('call_signals')
+        .stream(primaryKey: ['id'])
+        .eq('callee_id', userId)
+        .order('created_at')
+        .listen((calls) {
+      if (!mounted || _dialogOpen) return;
+      final incoming = calls.where((c) => c['status'] == 'ringing').toList();
+      if (incoming.isEmpty) return;
+      final call = incoming.last;
+      final id = call['id'] as String;
+      if (_activeCallId == id) return;
+      _activeCallId = id;
+      _showIncomingCall(call);
+    }, onError: (Object error) {
+      debugPrint('Incoming call stream error: $error');
+    });
+  }
+
+  Future<void> _showIncomingCall(Map<String, dynamic> call) async {
+    if (!mounted || _dialogOpen) return;
+    _dialogOpen = true;
+    final db = Supabase.instance.client;
+    final callerId = call['caller_id'] as String;
+    var callerName = 'Пользователь DiscYou';
+    try {
+      final profile = await db.from('profiles')
+          .select('display_name,username').eq('id', callerId).maybeSingle();
+      if (profile != null) {
+        callerName = (profile['display_name'] as String?)?.trim().isNotEmpty == true
+            ? profile['display_name'] as String
+            : '@${profile['username']}';
+      }
+    } catch (_) {}
+
+    _ringTimer?.cancel();
+    SystemSound.play(SystemSoundType.alert);
+    _ringTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      SystemSound.play(SystemSoundType.alert);
+    });
+    if (!mounted) return;
+    final action = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Text('Входящий аудиозвонок'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.call_rounded, color: discYouPurple, size: 52),
+            const SizedBox(height: 14),
+            Text(callerName, style: const TextStyle(fontSize: 18)),
+            const SizedBox(height: 6),
+            const Text('Звонит вам…', style: TextStyle(color: Colors.white60)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'reject'),
+            child: const Text('Отклонить', style: TextStyle(color: Colors.redAccent)),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, 'accept'),
+            icon: const Icon(Icons.call_rounded),
+            label: const Text('Принять'),
+          ),
+        ],
+      ),
+    );
+    _ringTimer?.cancel();
+    _ringTimer = null;
+    if (!mounted) return;
+    try {
+      if (action == 'accept') {
+        await _acceptCall(call, callerName);
+      } else {
+        await db.from('call_signals').update({
+          'status': 'rejected',
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        }).eq('id', call['id']);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось подключить звонок: $error')),
+        );
+      }
+    } finally {
+      _dialogOpen = false;
+      _activeCallId = null;
+    }
+  }
+
+  Future<void> _acceptCall(Map<String, dynamic> call, String callerName) async {
+    final db = Supabase.instance.client;
+    await db.from('call_signals').update({
+      'status': 'accepted',
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }).eq('id', call['id']);
+    final response = await db.functions.invoke(
+      'livekit-token', body: {'call_id': call['id']});
+    if (response.status < 200 || response.status >= 300) {
+      throw Exception('Сервер не выдал токен звонка.');
+    }
+    final data = response.data as Map<String, dynamic>;
+    final room = Room();
+    try {
+      await room.connect(
+        data['server_url'] as String,
+        data['participant_token'] as String,
+      );
+      await room.localParticipant?.setMicrophoneEnabled(true);
+      if (!mounted) {
+        await room.disconnect();
+        return;
+      }
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => DiscYouCallScreen(
+          room: room,
+          otherName: callerName,
+          callId: call['id'] as String,
+        ),
+      ));
+    } catch (_) {
+      await room.disconnect();
+      rethrow;
+    }
+  }
+
+  @override
+  void dispose() {
+    _ringTimer?.cancel();
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _BrandMark extends StatelessWidget {
@@ -176,7 +345,7 @@ class _BrandMark extends StatelessWidget {
           ),
         ],
       ),
-      child: const Icon(Icons.forum_rounded, size: 40, color: Colors.white),
+      child: const Icon(Icons.sports_esports_rounded, size: 42, color: Colors.white),
     );
   }
 }
