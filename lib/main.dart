@@ -974,11 +974,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Widget build(BuildContext context) {
     final pages = [
       const _HomeTab(),
-      const _SimpleTab(
-        icon: Icons.explore_outlined,
-        title: 'Обзор сообществ',
-        subtitle: 'Здесь появится поиск серверов и каналов.',
-      ),
+      const _ExploreCommunitiesTab(),
       const _FriendsChatsTab(),
       _ProfileTab(username: _username, onSignOut: _signOut),
     ];
@@ -1783,7 +1779,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                 if (messages.isEmpty) return const Center(
                   child: Text('Пока нет сообщений. Начни разговор!'));
                 return ListView.builder(
-                  reverse: false,
+                  reverse: true,
                   padding: const EdgeInsets.all(16),
                   itemCount: messages.length,
                   itemBuilder: (context, index) {
@@ -2918,6 +2914,181 @@ class _CallControl extends StatelessWidget {
         const SizedBox(height: 8),
         Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11)),
       ],
+    );
+  }
+}
+
+class _ExploreCommunitiesTab extends StatefulWidget {
+  const _ExploreCommunitiesTab();
+
+  @override
+  State<_ExploreCommunitiesTab> createState() => _ExploreCommunitiesTabState();
+}
+
+class _ExploreCommunitiesTabState extends State<_ExploreCommunitiesTab> {
+  final _searchController = TextEditingController();
+  late Future<List<Map<String, dynamic>>> _communities;
+  Set<String> _joinedIds = {};
+  bool _joining = false;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _communities = _loadCommunities();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadCommunities() async {
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return [];
+    final memberships = await db.from('community_members')
+        .select('community_id').eq('user_id', userId);
+    _joinedIds = memberships.map<String>((row) => row['community_id'] as String).toSet();
+    var request = db.from('communities').select('id,name,description');
+    if (_query.trim().isNotEmpty) {
+      request = request.ilike('name', '%${_query.trim()}%');
+    }
+    final rows = await request.order('created_at', ascending: false).limit(60);
+    return rows.map<Map<String, dynamic>>((row) => row).toList();
+  }
+
+  Future<void> _search() async {
+    setState(() => _communities = _loadCommunities());
+    await _communities;
+  }
+
+  Future<void> _join(Map<String, dynamic> community) async {
+    if (_joining) return;
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) return;
+    setState(() => _joining = true);
+    try {
+      await Supabase.instance.client.from('community_members').insert({
+        'community_id': community['id'],
+        'user_id': userId,
+        'role': 'member',
+      });
+      if (!mounted) return;
+      setState(() => _joinedIds.add(community['id'] as String));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ты присоединился к сообществу!')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final text = error.toString().toLowerCase().contains('duplicate')
+          ? 'Ты уже состоишь в этом сообществе.'
+          : 'Не удалось присоединиться. Попробуй обновить список.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+      await _search();
+    } finally {
+      if (mounted) setState(() => _joining = false);
+    }
+  }
+
+  void _open(Map<String, dynamic> community) {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => CommunityDetailScreen(
+        communityId: community['id'] as String,
+        communityName: community['name'] as String,
+      ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: _search,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('ОТКРОЙ НОВЫЕ СООБЩЕСТВА',
+            style: TextStyle(color: Color(0xFFC7A6FF), fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+          const SizedBox(height: 8),
+          const Text('Находи серверы по интересам, вступай и общайся в каналах.',
+            style: TextStyle(color: Colors.white60)),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(child: TextField(
+              controller: _searchController,
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                hintText: 'Поиск сообществ',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onSubmitted: (value) {
+                _query = value;
+                _search();
+              },
+            )),
+            const SizedBox(width: 8),
+            IconButton.filled(
+              onPressed: () {
+                _query = _searchController.text;
+                _search();
+              },
+              icon: const Icon(Icons.search),
+            ),
+          ]),
+          const SizedBox(height: 16),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: _communities,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (snapshot.hasError) {
+                return _InfoPanel(
+                  title: 'Не удалось загрузить каталог',
+                  text: 'Обнови экран. Если ошибка повторится, проверь подключение.',
+                );
+              }
+              final items = snapshot.data ?? [];
+              if (items.isEmpty) {
+                return const _InfoPanel(
+                  title: 'Сообщества не найдены',
+                  text: 'Попробуй другое название или создай собственное сообщество.',
+                );
+              }
+              return Column(children: items.map((community) {
+                final joined = _joinedIds.contains(community['id']);
+                final description = (community['description'] as String?) ?? '';
+                return Card(
+                  color: discYouSurface,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: Color(0xFF39205F),
+                      child: Icon(Icons.groups_rounded, color: Color(0xFFD8BFFF)),
+                    ),
+                    title: Text(community['name'] as String,
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text(description.isEmpty ? 'Сообщество DiscYou' : description,
+                      maxLines: 2, overflow: TextOverflow.ellipsis),
+                    trailing: joined
+                        ? const Icon(Icons.check_circle_rounded, color: Colors.green)
+                        : IconButton(
+                            tooltip: 'Вступить',
+                            onPressed: _joining ? null : () => _join(community),
+                            icon: const Icon(Icons.add_circle_outline, color: discYouPurple),
+                          ),
+                    onTap: joined ? () => _open(community) : () => _join(community),
+                  ),
+                );
+              }).toList());
+            },
+          ),
+        ],
+      ),
     );
   }
 }
