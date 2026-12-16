@@ -33,7 +33,7 @@ jobs:
                   end = manifest.find('>')
                   if end == -1 or '<manifest' not in manifest[:end + 1]:
                       raise SystemExit('Invalid AndroidManifest.xml')
-                  manifest = manifest[:end + 1] + f'\\n    <uses-permission android:name="{permission}" />' + manifest[end + 1:]
+                  manifest = manifest[:end + 1] + f'\n    <uses-permission android:name="{permission}" />' + manifest[end + 1:]
           path.write_text(manifest)
           for permission in permissions:
               assert permission in path.read_text()
