@@ -656,11 +656,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         title: 'Обзор сообществ',
         subtitle: 'Здесь появится поиск серверов и каналов.',
       ),
-      const _SimpleTab(
-        icon: Icons.inbox_outlined,
-        title: 'Сообщения',
-        subtitle: 'Здесь будут личные переписки и друзья.',
-      ),
+      const _FriendsChatsTab(),
       _ProfileTab(username: _username, onSignOut: _signOut),
     ];
 
@@ -708,30 +704,100 @@ class _ProfileTab extends StatefulWidget {
 
 class _ProfileTabState extends State<_ProfileTab> {
   late String _username;
+  String _displayName = 'Пользователь DiscYou';
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
     _username = widget.username;
-    _loadUsername();
+    _loadProfile();
   }
 
-  Future<void> _loadUsername() async {
+  Future<void> _loadProfile() async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) return;
     try {
       final profile = await Supabase.instance.client
           .from('profiles')
-          .select('username')
+          .select('username,display_name')
           .eq('id', user.id)
           .maybeSingle();
-      final value = profile?['username'];
-      if (mounted && value is String && value.isNotEmpty) {
-        setState(() => _username = '@$value');
-      }
+      if (!mounted || profile == null) return;
+      setState(() {
+        final username = profile['username'];
+        final name = profile['display_name'];
+        if (username is String && username.isNotEmpty) _username = '@' + username;
+        if (name is String && name.isNotEmpty) _displayName = name;
+        else if (user.userMetadata?['display_name'] is String) {
+          _displayName = user.userMetadata!['display_name'] as String;
+        }
+      });
     } catch (error) {
       debugPrint('Profile load failed: $error');
+    }
+  }
+
+  Future<void> _editDisplayName() async {
+    final controller = TextEditingController(text: _displayName);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        title: const Text('Изменить имя'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(hintText: 'Отображаемое имя'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      controller.dispose();
+      return;
+    }
+    final name = controller.text.trim();
+    controller.dispose();
+    if (name.length < 2 || name.length > 40) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Имя должно содержать от 2 до 40 символов.')),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) throw Exception('Сессия завершена. Войди снова.');
+      await Supabase.instance.client
+          .from('profiles')
+          .update({'display_name': name})
+          .eq('id', user.id);
+      await Supabase.instance.client.auth.updateUser(
+        UserAttributes(data: {'display_name': name}),
+      );
+      if (!mounted) return;
+      setState(() => _displayName = name);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Имя обновлено.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось изменить имя: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -772,18 +838,14 @@ class _ProfileTabState extends State<_ProfileTab> {
       controller.dispose();
       return;
     }
-
     final username = controller.text.trim().toLowerCase();
     controller.dispose();
     if (!isValidDiscYouUsername(username)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Username должен содержать 3–24 символа: a-z, 0-9 и _.'),
-        ),
+        const SnackBar(content: Text('Username: 3–24 символа, только a-z, 0-9 и _.')),
       );
       return;
     }
-
     setState(() => _saving = true);
     try {
       final user = Supabase.instance.client.auth.currentUser;
@@ -794,18 +856,11 @@ class _ProfileTabState extends State<_ProfileTab> {
           .eq('id', user.id)
           .select('username')
           .single();
-
-      // Keep the auth metadata in sync for places that display the username.
-      try {
-        await Supabase.instance.client.auth.updateUser(
-          UserAttributes(data: {'username': username}),
-        );
-      } catch (error) {
-        debugPrint('Username metadata refresh failed: $error');
-      }
-
+      await Supabase.instance.client.auth.updateUser(
+        UserAttributes(data: {'username': username}),
+      );
       if (!mounted) return;
-      setState(() => _username = '@$username');
+      setState(() => _username = '@' + username);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Username обновлён.')),
       );
@@ -815,9 +870,7 @@ class _ProfileTabState extends State<_ProfileTab> {
       final message = details.contains('duplicate') || details.contains('23505')
           ? 'Этот username уже занят.'
           : 'Не удалось изменить username. Проверь подключение и попробуй снова.';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -826,7 +879,7 @@ class _ProfileTabState extends State<_ProfileTab> {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -837,25 +890,23 @@ class _ProfileTabState extends State<_ProfileTab> {
               child: Icon(Icons.person, size: 42, color: Color(0xFFD8BFFF)),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Твой профиль',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-            ),
+            const Text('Твой профиль',
+              style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            Text(
-              _username,
-              style: const TextStyle(color: Color(0xFFC7A6FF), fontSize: 16),
-            ),
+            Text(_displayName,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text(_username,
+              style: const TextStyle(color: Color(0xFFC7A6FF), fontSize: 16)),
             const SizedBox(height: 18),
             OutlinedButton.icon(
+              onPressed: _saving ? null : _editDisplayName,
+              icon: const Icon(Icons.badge_outlined),
+              label: const Text('Изменить имя'),
+            ),
+            OutlinedButton.icon(
               onPressed: _saving ? null : _editUsername,
-              icon: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.edit_outlined),
+              icon: const Icon(Icons.alternate_email),
               label: const Text('Изменить username'),
             ),
             const SizedBox(height: 8),
@@ -1424,29 +1475,510 @@ class _InfoPanel extends StatelessWidget {
   }
 }
 
-class _SimpleTab extends StatelessWidget {
-  const _SimpleTab({required this.icon, required this.title, required this.subtitle});
+class _FriendsChatsTab extends StatefulWidget {
+  const _FriendsChatsTab();
 
-  final IconData icon;
-  final String title;
-  final String subtitle;
+  @override
+  State<_FriendsChatsTab> createState() => _FriendsChatsTabState();
+}
+
+class _FriendsChatsTabState extends State<_FriendsChatsTab> {
+  final _searchController = TextEditingController();
+  bool _loading = true;
+  bool _searching = false;
+  String _searchText = '';
+  List<Map<String, dynamic>> _searchResults = [];
+  List<Map<String, dynamic>> _friends = [];
+  List<Map<String, dynamic>> _incoming = [];
+  List<Map<String, dynamic>> _outgoing = [];
+  List<Map<String, dynamic>> _chats = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAll();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String? get _userId => Supabase.instance.client.auth.currentUser?.id;
+
+  Future<void> _loadAll() async {
+    final userId = _userId;
+    if (userId == null) return;
+    if (mounted) setState(() => _loading = true);
+    try {
+      final db = Supabase.instance.client;
+      final friendshipRows = await db.from('friendships')
+          .select('user_low,user_high')
+          .or('user_low.eq.' + userId + ',user_high.eq.' + userId);
+      final friendIds = <String>[];
+      for (final row in friendshipRows) {
+        final id = row['user_low'] == userId ? row['user_high'] as String : row['user_low'] as String;
+        friendIds.add(id);
+      }
+
+      List<Map<String, dynamic>> friends = [];
+      if (friendIds.isNotEmpty) {
+        final rows = await db.from('profiles')
+            .select('id,username,display_name')
+            .inFilter('id', friendIds);
+        friends = rows.map<Map<String, dynamic>>((row) => row).toList();
+      }
+
+      final incomingRows = await db.from('friend_requests')
+          .select('id,sender_id,receiver_id,status,created_at')
+          .eq('receiver_id', userId).eq('status', 'pending')
+          .order('created_at', ascending: false);
+      final outgoingRows = await db.from('friend_requests')
+          .select('id,sender_id,receiver_id,status,created_at')
+          .eq('sender_id', userId).eq('status', 'pending')
+          .order('created_at', ascending: false);
+
+      final chatRows = await db.from('direct_conversations')
+          .select('id,user_one,user_two,created_at')
+          .or('user_one.eq.' + userId + ',user_two.eq.' + userId)
+          .order('created_at', ascending: false);
+      final otherIds = <String>[];
+      for (final row in chatRows) {
+        otherIds.add(row['user_one'] == userId ? row['user_two'] as String : row['user_one'] as String);
+      }
+      final uniqueOtherIds = otherIds.toSet().toList();
+      List<Map<String, dynamic>> otherProfiles = [];
+      if (uniqueOtherIds.isNotEmpty) {
+        final rows = await db.from('profiles')
+            .select('id,username,display_name')
+            .inFilter('id', uniqueOtherIds);
+        otherProfiles = rows.map<Map<String, dynamic>>((row) => row).toList();
+      }
+      final profileMap = {for (final p in otherProfiles) p['id'] as String: p};
+      final chats = <Map<String, dynamic>>[];
+      for (final row in chatRows) {
+        final otherId = row['user_one'] == userId ? row['user_two'] as String : row['user_one'] as String;
+        chats.add({...row, 'other_profile': profileMap[otherId] ?? {'id': otherId, 'username': 'пользователь'}});
+      }
+
+      final requestIds = <String>{
+        for (final row in incomingRows) row['sender_id'] as String,
+        for (final row in outgoingRows) row['receiver_id'] as String,
+      }.toList();
+      final requestProfiles = <String, Map<String, dynamic>>{};
+      if (requestIds.isNotEmpty) {
+        final rows = await db.from('profiles')
+            .select('id,username,display_name')
+            .inFilter('id', requestIds);
+        for (final row in rows) {
+          requestProfiles[row['id'] as String] = row;
+        }
+      }
+      final incoming = incomingRows.map<Map<String, dynamic>>((row) => {
+        ...row,
+        'person': requestProfiles[row['sender_id']] ?? {'username': 'пользователь'},
+      }).toList();
+      final outgoing = outgoingRows.map<Map<String, dynamic>>((row) => {
+        ...row,
+        'person': requestProfiles[row['receiver_id']] ?? {'username': 'пользователь'},
+      }).toList();
+
+      if (!mounted) return;
+      setState(() {
+        _friends = friends;
+        _incoming = incoming;
+        _outgoing = outgoing;
+        _chats = chats;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось загрузить друзей и чаты: $error')),
+      );
+    }
+  }
+
+  Future<void> _searchUsers() async {
+    final query = _searchController.text.trim().replaceFirst('@', '').toLowerCase();
+    if (query.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Введи минимум 3 символа username.')),
+      );
+      return;
+    }
+    setState(() {
+      _searching = true;
+      _searchText = query;
+    });
+    try {
+      final rows = await Supabase.instance.client.from('profiles')
+          .select('id,username,display_name')
+          .ilike('username', '%' + query + '%')
+          .neq('id', _userId ?? '')
+          .limit(25);
+      if (!mounted) return;
+      setState(() => _searchResults = rows.map<Map<String, dynamic>>((row) => row).toList());
+      if (_searchResults.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Пользователи не найдены.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ошибка поиска: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  Future<void> _sendFriendRequest(String receiverId) async {
+    final userId = _userId;
+    if (userId == null) return;
+    try {
+      await Supabase.instance.client.from('friend_requests').insert({
+        'sender_id': userId,
+        'receiver_id': receiverId,
+        'status': 'pending',
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Заявка в друзья отправлена.')),
+      );
+      await _loadAll();
+      await _searchUsers();
+    } catch (error) {
+      if (!mounted) return;
+      final message = error.toString().toLowerCase().contains('duplicate')
+          ? 'Заявка этому пользователю уже отправлена.'
+          : 'Не удалось отправить заявку. Возможно, вы уже друзья.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _respondToRequest(String requestId, bool accept) async {
+    try {
+      await Supabase.instance.client.from('friend_requests')
+          .update({'status': accept ? 'accepted' : 'declined'})
+          .eq('id', requestId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(accept ? 'Заявка принята. Вы теперь друзья!' : 'Заявка отклонена.')),
+      );
+      await _loadAll();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось обработать заявку: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _openChat(Map<String, dynamic> person) async {
+    final userId = _userId;
+    final friendId = person['id'] as String?;
+    if (userId == null || friendId == null) return;
+    final ids = [userId, friendId]..sort();
+    try {
+      final db = Supabase.instance.client;
+      var conversation = await db.from('direct_conversations')
+          .select('id,user_one,user_two')
+          .eq('user_one', ids[0]).eq('user_two', ids[1]).maybeSingle();
+      if (conversation == null) {
+        try {
+          conversation = await db.from('direct_conversations')
+              .insert({
+                'user_one': ids[0],
+                'user_two': ids[1],
+                'created_by': userId,
+              })
+              .select('id,user_one,user_two')
+              .single();
+        } catch (_) {
+          conversation = await db.from('direct_conversations')
+              .select('id,user_one,user_two')
+              .eq('user_one', ids[0]).eq('user_two', ids[1]).single();
+        }
+      }
+      if (!mounted) return;
+      await Navigator.push(context, MaterialPageRoute(
+        builder: (_) => DirectChatScreen(
+          conversationId: conversation!['id'] as String,
+          otherName: (person['display_name'] as String?)?.isNotEmpty == true
+              ? person['display_name'] as String
+              : '@' + ((person['username'] as String?) ?? 'user'),
+        ),
+      ));
+      await _loadAll();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось открыть чат: $error')),
+        );
+      }
+    }
+  }
+
+  Widget _personTile(Map<String, dynamic> person, {Widget? trailing, VoidCallback? onTap}) {
+    final name = (person['display_name'] as String?)?.trim();
+    final username = person['username'] as String? ?? 'user';
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: const Color(0xFF39205F),
+        child: Text(username.isNotEmpty ? username[0].toUpperCase() : '?'),
+      ),
+      title: Text(name?.isNotEmpty == true ? name! : '@' + username),
+      subtitle: Text('@' + username, style: const TextStyle(color: Color(0xFFC7A6FF))),
+      trailing: trailing,
+      onTap: onTap,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 54, color: discYouPurple),
-            const SizedBox(height: 18),
-            Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54)),
-          ],
-        ),
-      ),
+    return RefreshIndicator(
+      onRefresh: _loadAll,
+      child: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+              children: [
+                const Text('ЛИЧНОЕ ОБЩЕНИЕ',
+                  style: TextStyle(color: Color(0xFFC7A6FF), fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(child: TextField(
+                    controller: _searchController,
+                    decoration: const InputDecoration(
+                      hintText: 'Найти по @username',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onSubmitted: (_) => _searchUsers(),
+                  )),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _searching ? null : _searchUsers,
+                    icon: _searching
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.search),
+                  ),
+                ]),
+                if (_searchResults.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  const Text('РЕЗУЛЬТАТЫ ПОИСКА', style: TextStyle(color: Color(0xFFC7A6FF), fontWeight: FontWeight.bold)),
+                  ..._searchResults.map((person) {
+                    final alreadyFriend = _friends.any((friend) => friend['id'] == person['id']);
+                    final pending = _outgoing.any((request) => request['receiver_id'] == person['id']);
+                    return _personTile(person, trailing: alreadyFriend
+                        ? const Icon(Icons.check_circle, color: Colors.green)
+                        : pending
+                            ? const Text('Отправлено', style: TextStyle(color: Colors.white54))
+                            : IconButton(
+                                tooltip: 'Добавить в друзья',
+                                onPressed: () => _sendFriendRequest(person['id'] as String),
+                                icon: const Icon(Icons.person_add_alt_1, color: discYouPurple),
+                              ));
+                  }),
+                ],
+                if (_incoming.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  const Text('ЗАЯВКИ В ДРУЗЬЯ', style: TextStyle(color: Color(0xFFC7A6FF), fontWeight: FontWeight.bold)),
+                  ..._incoming.map((request) => _personTile(
+                    request['person'] as Map<String, dynamic>,
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                        tooltip: 'Принять',
+                        onPressed: () => _respondToRequest(request['id'] as String, true),
+                        icon: const Icon(Icons.check_circle, color: Colors.green),
+                      ),
+                      IconButton(
+                        tooltip: 'Отклонить',
+                        onPressed: () => _respondToRequest(request['id'] as String, false),
+                        icon: const Icon(Icons.close, color: Colors.redAccent),
+                      ),
+                    ]),
+                  )),
+                ],
+                if (_outgoing.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  const Text('ОТПРАВЛЕННЫЕ ЗАЯВКИ', style: TextStyle(color: Colors.white54, fontWeight: FontWeight.bold)),
+                  ..._outgoing.map((request) => _personTile(
+                    request['person'] as Map<String, dynamic>,
+                    trailing: const Text('Ожидание', style: TextStyle(color: Colors.white54)),
+                  )),
+                ],
+                const SizedBox(height: 22),
+                Row(children: [
+                  const Expanded(child: Text('ДРУЗЬЯ', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                  Text(_friends.length.toString(), style: const TextStyle(color: Colors.white54)),
+                ]),
+                if (_friends.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Text('Пока нет друзей. Найди человека по @username и отправь заявку.',
+                      style: TextStyle(color: Colors.white54)),
+                  )
+                else
+                  ..._friends.map((person) => _personTile(
+                    person,
+                    trailing: const Icon(Icons.chat_bubble_outline, color: discYouPurple),
+                    onTap: () => _openChat(person),
+                  )),
+                const SizedBox(height: 22),
+                const Text('ЛИЧНЫЕ ЧАТЫ', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                if (_chats.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Text('Здесь появятся переписки с друзьями.',
+                      style: TextStyle(color: Colors.white54)),
+                  )
+                else
+                  ..._chats.map((chat) {
+                    final person = chat['other_profile'] as Map<String, dynamic>;
+                    return _personTile(
+                      person,
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _openChat(person),
+                    );
+                  }),
+              ],
+            ),
     );
   }
 }
+
+class DirectChatScreen extends StatefulWidget {
+  const DirectChatScreen({
+    super.key,
+    required this.conversationId,
+    required this.otherName,
+  });
+
+  final String conversationId;
+  final String otherName;
+
+  @override
+  State<DirectChatScreen> createState() => _DirectChatScreenState();
+}
+
+class _DirectChatScreenState extends State<DirectChatScreen> {
+  final _messageController = TextEditingController();
+  bool _sending = false;
+  late final Stream<List<Map<String, dynamic>>> _messageStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _messageStream = Supabase.instance.client.from('direct_messages')
+        .stream(primaryKey: ['id'])
+        .eq('conversation_id', widget.conversationId)
+        .order('created_at');
+  }
+
+  @override
+  void dispose() {
+    _messageController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendMessage() async {
+    final content = _messageController.text.trim();
+    if (_sending || !isValidDiscYouMessage(content)) return;
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    setState(() => _sending = true);
+    try {
+      await Supabase.instance.client.from('direct_messages').insert({
+        'conversation_id': widget.conversationId,
+        'sender_id': user.id,
+        'content': content,
+      });
+      _messageController.clear();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось отправить сообщение: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.otherName)),
+      body: Column(children: [
+        Expanded(
+          child: StreamBuilder<List<Map<String, dynamic>>>(
+            stream: _messageStream,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(child: Text('Ошибка загрузки сообщений: ' + snapshot.error.toString()));
+              }
+              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+              final messages = snapshot.data!;
+              if (messages.isEmpty) {
+                return const Center(child: Text('Начни переписку с первым сообщением.'));
+              }
+              final ordered = messages.reversed.toList();
+              return ListView.builder(
+                reverse: true,
+                padding: const EdgeInsets.all(16),
+                itemCount: ordered.length,
+                itemBuilder: (context, index) {
+                  final message = ordered[index];
+                  final mine = message['sender_id'] == Supabase.instance.client.auth.currentUser?.id;
+                  return Align(
+                    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 320),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: mine ? const Color(0xFF39205F) : discYouSurface,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(message['content'] as String),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            child: Row(children: [
+              Expanded(child: TextField(
+                controller: _messageController,
+                minLines: 1,
+                maxLines: 4,
+                maxLength: 4000,
+                decoration: const InputDecoration(hintText: 'Написать сообщение…', counterText: ''),
+                onSubmitted: (_) => _sendMessage(),
+              )),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                onPressed: _sending ? null : _sendMessage,
+                icon: _sending
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.send_rounded),
+              ),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
