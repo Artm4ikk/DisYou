@@ -1386,11 +1386,11 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                   child: Text('Ошибка загрузки сообщений: ${snapshot.error}'));
                 if (!snapshot.hasData) return const Center(
                   child: CircularProgressIndicator());
-                final messages = snapshot.data!;
+                final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(a['created_at'] as String).compareTo(DateTime.parse(b['created_at'] as String)));
                 if (messages.isEmpty) return const Center(
                   child: Text('Пока нет сообщений. Начни разговор!'));
-                                return ListView.builder(
-                  reverse: true,
+                return ListView.builder(
+                  reverse: false,
                   padding: const EdgeInsets.all(16),
                   itemCount: messages.length,
                   itemBuilder: (context, index) {
@@ -1956,7 +1956,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 return Center(child: Text('Ошибка загрузки сообщений: ' + snapshot.error.toString()));
               }
               if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-              final messages = snapshot.data!;
+              final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(a['created_at'] as String).compareTo(DateTime.parse(b['created_at'] as String)));
               if (messages.isEmpty) {
                 return const Center(child: Text('Начни переписку с первым сообщением.'));
               }
