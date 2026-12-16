@@ -259,7 +259,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
         await _acceptCall(call, callerName);
       } else {
         await db.from('call_signals').update({
-          'status': 'rejected',
+          'status': 'declined',
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         }).eq('id', call['id']);
       }
