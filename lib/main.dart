@@ -1387,8 +1387,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                 final messages = snapshot.data!;
                 if (messages.isEmpty) return const Center(
                   child: Text('Пока нет сообщений. Начни разговор!'));
-                final ordered = messages.reversed.toList();
-                return ListView.builder(
+                                return ListView.builder(
                   reverse: true,
                   padding: const EdgeInsets.all(16),
                   itemCount: messages.length,
