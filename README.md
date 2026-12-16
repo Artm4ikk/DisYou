@@ -8,6 +8,7 @@ DiscYou is a cross-platform community and messaging app in active development, b
 
 - Neon-purple Flutter interface and app navigation.
 - Email/password sign-up and sign-in through Supabase Auth.
+- Phone/password sign-up and sign-in with SMS verification code (requires enabling Phone Auth and configuring an SMS provider in Supabase).
 - Username captured during registration and editable from the profile screen.
 - Client-side validation for usernames and channel-message length (up to 4,000 characters).
 - Profile records created by a database trigger.
@@ -42,7 +43,7 @@ flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-d
 
 Use only the public anon/publishable key in the client. Never embed a database password or `service_role` key in the app or commit them to Git.
 
-Email confirmation may be enabled in Supabase Auth. If enabled, a new user must confirm their email before signing in.
+Email confirmation may be enabled in Supabase Auth. If enabled, a new user must confirm their email before signing in. Phone registration requires Phone Auth to be enabled and an SMS provider (such as Twilio, Vonage, or MessageBird) configured in Supabase Auth. Phone numbers must be entered in international format, for example `+4915112345678`.
 
 ## Current limitations
 
