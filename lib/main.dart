@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:livekit_client/livekit_client.dart';
+import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -1318,7 +1318,6 @@ class ChannelChatScreen extends StatefulWidget {
 class _ChannelChatScreenState extends State<ChannelChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
-  bool _calling = false;
   late final Stream<List<Map<String, dynamic>>> _messageStream;
 
   @override
@@ -1336,33 +1335,6 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
     super.dispose();
   }
 
-  Future<void> _startAudioCall() async {
-    if (_calling) return;
-    final db = Supabase.instance.client;
-    final user = db.auth.currentUser;
-    if (user == null) return;
-    setState(() => _calling = true);
-    Room? room;
-    try {
-      final conversation = await db.from('direct_conversations').select('user_one,user_two').eq('id', widget.conversationId).single();
-      final calleeId = conversation['user_one'] == user.id ? conversation['user_two'] as String : conversation['user_one'] as String;
-      final roomName = 'discyou-' + widget.conversationId + '-' + DateTime.now().microsecondsSinceEpoch.toString();
-      final call = await db.from('call_signals').insert({'conversation_id': widget.conversationId, 'caller_id': user.id, 'callee_id': calleeId, 'room_name': roomName, 'status': 'ringing'}).select('id').single();
-      final response = await db.functions.invoke('livekit-token', body: {'call_id': call['id']});
-      if (response.status < 200 || response.status >= 300) throw Exception('Не удалось получить токен звонка.');
-      final data = response.data as Map<String, dynamic>;
-      room = Room();
-      await room.connect(data['server_url'] as String, data['participant_token'] as String);
-      await room.localParticipant?.setMicrophoneEnabled(true);
-      if (!mounted) { await room.disconnect(); return; }
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => DiscYouCallScreen(room: room!, otherName: widget.otherName, callId: call['id'] as String)));
-    } catch (error) {
-      await room?.disconnect();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось начать звонок: $error')));
-    } finally {
-      if (mounted) setState(() => _calling = false);
-    }
-  }
 
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
@@ -1897,6 +1869,7 @@ class DirectChatScreen extends StatefulWidget {
 class _DirectChatScreenState extends State<DirectChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
+  bool _calling = false;
   late final Stream<List<Map<String, dynamic>>> _messageStream;
 
   @override
@@ -1913,6 +1886,35 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     _messageController.dispose();
     super.dispose();
   }
+
+  Future<void> _startAudioCall() async {
+    if (_calling) return;
+    final db = Supabase.instance.client;
+    final user = db.auth.currentUser;
+    if (user == null) return;
+    setState(() => _calling = true);
+    Room? room;
+    try {
+      final conversation = await db.from('direct_conversations').select('user_one,user_two').eq('id', widget.conversationId).single();
+      final calleeId = conversation['user_one'] == user.id ? conversation['user_two'] as String : conversation['user_one'] as String;
+      final roomName = 'discyou-' + widget.conversationId + '-' + DateTime.now().microsecondsSinceEpoch.toString();
+      final call = await db.from('call_signals').insert({'conversation_id': widget.conversationId, 'caller_id': user.id, 'callee_id': calleeId, 'room_name': roomName, 'status': 'ringing'}).select('id').single();
+      final response = await db.functions.invoke('livekit-token', body: {'call_id': call['id']});
+      if (response.status < 200 || response.status >= 300) throw Exception('Не удалось получить токен звонка.');
+      final data = response.data as Map<String, dynamic>;
+      room = Room();
+      await room.connect(data['server_url'] as String, data['participant_token'] as String);
+      await room.localParticipant?.setMicrophoneEnabled(true);
+      if (!mounted) { await room.disconnect(); return; }
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => DiscYouCallScreen(room: room!, otherName: widget.otherName, callId: call['id'] as String)));
+    } catch (error) {
+      await room?.disconnect();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось начать звонок: $error')));
+    } finally {
+      if (mounted) setState(() => _calling = false);
+    }
+  }
+
 
   Future<void> _sendMessage() async {
     final content = _messageController.text.trim();
