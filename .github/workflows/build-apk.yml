@@ -43,7 +43,7 @@ jobs:
           import re
           path = Path("android/app/src/main/AndroidManifest.xml")
           manifest = path.read_text()
-          manifest, count = re.subn(r'<application\\b([^>]*)>', lambda m: '<application' + re.sub(r'\\s+android:label="[^"]*"', '', m.group(1)) + ' android:label="DiscYou">', manifest, count=1)
+          manifest, count = re.subn(r'<application\b([^>]*)>', lambda m: '<application' + re.sub(r'\s+android:label="[^"]*"', '', m.group(1)) + ' android:label="DiscYou">', manifest, count=1)
           if count != 1:
               raise SystemExit("Could not set Android application label")
           path.write_text(manifest)
