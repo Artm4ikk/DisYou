@@ -1,13 +1,26 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+const MethodChannel _callServiceChannel = MethodChannel('com.discyou/call_service');
+
+Future<void> _startCallForegroundService(String otherName) async {
+  try { await _callServiceChannel.invokeMethod('start', {'name': otherName}); }
+  catch (error) { debugPrint('Could not start call foreground service: $error'); }
+}
+
+Future<void> _stopCallForegroundService() async {
+  try { await _callServiceChannel.invokeMethod('stop'); }
+  catch (error) { debugPrint('Could not stop call foreground service: $error'); }
+}
 
 const Color discYouBackground = Color(0xFF0B0814);
 const Color discYouSurface = Color(0xFF171126);
@@ -295,6 +308,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
         data['participant_token'] as String,
       );
       await room.localParticipant?.setMicrophoneEnabled(true);
+      await _startCallForegroundService(callerName);
       if (!mounted) {
         await room.disconnect();
         return;
@@ -2040,6 +2054,11 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
   bool _calling = false;
+  bool _sendingImage = false;
+  bool _speakerOn = false;
+  bool _initialMessageSnapshotLoaded = false;
+  String? _lastObservedMessageId;
+  final ImagePicker _imagePicker = ImagePicker();
   late final Stream<List<Map<String, dynamic>>> _messageStream;
 
   @override
@@ -2075,6 +2094,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       room = Room();
       await room.connect(data['server_url'] as String, data['participant_token'] as String);
       await room.localParticipant?.setMicrophoneEnabled(true);
+      await _startCallForegroundService(widget.otherName);
       if (!mounted) { await room.disconnect(); return; }
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => DiscYouCallScreen(room: room!, otherName: widget.otherName, callId: call['id'] as String)));
     } catch (error) {
@@ -2085,6 +2105,60 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
+
+  Future<void> _sendImage() async {
+    if (_sendingImage || _sending) return;
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 2000,
+      );
+      if (picked == null || !mounted) return;
+      final extension = picked.name.split('.').last.toLowerCase();
+      const mimeTypes = {
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'png': 'image/png',
+        'webp': 'image/webp',
+        'gif': 'image/gif',
+      };
+      final mimeType = mimeTypes[extension];
+      if (mimeType == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Поддерживаются JPG, PNG, WEBP и GIF.')),
+        );
+        return;
+      }
+      final file = File(picked.path);
+      if (await file.length() > 10 * 1024 * 1024) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Фото должно быть меньше 10 МБ.')),
+        );
+        return;
+      }
+      setState(() => _sendingImage = true);
+      final path = '${widget.conversationId}/${user.id}/${DateTime.now().microsecondsSinceEpoch}.$extension';
+      await Supabase.instance.client.storage
+          .from('direct-chat-images')
+          .upload(path, file, fileOptions: FileOptions(contentType: mimeType));
+      await Supabase.instance.client.from('direct_messages').insert({
+        'conversation_id': widget.conversationId,
+        'sender_id': user.id,
+        'content': 'photo:$path',
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось отправить фото: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sendingImage = false);
+    }
+  }
 
   Future<void> _sendMessage() async {
     final content = _messageController.text.trim();
@@ -2127,6 +2201,22 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               }
               if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
               final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(a['created_at'] as String).compareTo(DateTime.parse(b['created_at'] as String)));
+              if (messages.isNotEmpty) {
+                final latest = messages.last;
+                final latestId = latest['id'] as String?;
+                final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+                if (!_initialMessageSnapshotLoaded) {
+                  _initialMessageSnapshotLoaded = true;
+                  _lastObservedMessageId = latestId;
+                } else if (latestId != null &&
+                    latestId != _lastObservedMessageId &&
+                    latest['sender_id'] != currentUserId) {
+                  _lastObservedMessageId = latestId;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) SystemSound.play(SystemSoundType.click);
+                  });
+                }
+              }
               if (messages.isEmpty) {
                 return const Center(child: Text('Начни переписку с первым сообщением.'));
               }
@@ -2147,7 +2237,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                         color: mine ? const Color(0xFF39205F) : discYouSurface,
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      child: Text(message['content'] as String),
+                      child: _DirectMessageContent(content: message['content'] as String),
                     ),
                   );
                 },
@@ -2160,6 +2250,13 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
             child: Row(children: [
+              IconButton(
+                tooltip: 'Отправить фотографию',
+                onPressed: (_sendingImage || _sending) ? null : _sendImage,
+                icon: _sendingImage
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.image_rounded, color: discYouPurple),
+              ),
               Expanded(child: TextField(
                 controller: _messageController,
                 minLines: 1,
@@ -2184,6 +2281,49 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
 }
 
 
+class _DirectMessageContent extends StatelessWidget {
+  const _DirectMessageContent({required this.content});
+  final String content;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!content.startsWith('photo:')) return Text(content);
+    final path = content.substring(6);
+    return FutureBuilder<String>(
+      future: Supabase.instance.client.storage
+          .from('direct-chat-images')
+          .createSignedUrl(path, 60 * 60 * 24 * 7),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Text('Не удалось загрузить фотографию',
+              style: TextStyle(color: Colors.white70));
+        }
+        if (!snapshot.hasData) {
+          return const SizedBox(
+            width: 220,
+            height: 150,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.network(
+            snapshot.data!,
+            width: 240,
+            height: 240,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const SizedBox(
+              width: 220,
+              height: 120,
+              child: Center(child: Text('Фото временно недоступно')),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class DiscYouCallScreen extends StatefulWidget {
   const DiscYouCallScreen({super.key, required this.room, required this.otherName, required this.callId});
   final Room room;
@@ -2196,6 +2336,7 @@ class DiscYouCallScreen extends StatefulWidget {
 class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
   bool _muted = false;
   bool _ending = false;
+  bool _speakerOn = false;
   Timer? _outgoingRingTimer;
 
   @override
@@ -2215,6 +2356,20 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
     }
   }
 
+  Future<void> _toggleSpeaker() async {
+    final next = !_speakerOn;
+    try {
+      await AudioManager.instance.setSpeakerOutputPreferred(next);
+      if (mounted) setState(() => _speakerOn = next);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось переключить громкую связь: $error')),
+        );
+      }
+    }
+  }
+
   Future<void> _toggleMute() async {
     final next = !_muted;
     await widget.room.localParticipant?.setMicrophoneEnabled(!next);
@@ -2226,10 +2381,11 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
     setState(() => _ending = true);
     try { await Supabase.instance.client.from('call_signals').update({'status': 'ended', 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', widget.callId); } catch (_) {}
     await widget.room.disconnect();
+    await _stopCallForegroundService();
     if (mounted) Navigator.of(context).pop();
   }
   @override
-  void dispose() { _outgoingRingTimer?.cancel(); widget.room.disconnect(); super.dispose(); }
+  void dispose() { _outgoingRingTimer?.cancel(); widget.room.disconnect(); _stopCallForegroundService(); super.dispose(); }
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: discYouBackground,
@@ -2242,7 +2398,13 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
       const SizedBox(height: 48),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         IconButton.filledTonal(tooltip: _muted ? 'Включить микрофон' : 'Выключить микрофон', onPressed: _toggleMute, icon: Icon(_muted ? Icons.mic_off_rounded : Icons.mic_rounded)),
-        const SizedBox(width: 32),
+        const SizedBox(width: 18),
+        IconButton.filledTonal(
+          tooltip: _speakerOn ? 'Выключить громкую связь' : 'Включить громкую связь',
+          onPressed: _toggleSpeaker,
+          icon: Icon(_speakerOn ? Icons.volume_up_rounded : Icons.volume_down_rounded),
+        ),
+        const SizedBox(width: 18),
         IconButton.filled(style: IconButton.styleFrom(backgroundColor: Colors.redAccent), tooltip: 'Завершить звонок', onPressed: _ending ? null : _endCall, icon: const Icon(Icons.call_end_rounded)),
       ]),
     ]))),
