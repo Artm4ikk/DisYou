@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:livekit_client/livekit_client.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -1317,6 +1318,7 @@ class ChannelChatScreen extends StatefulWidget {
 class _ChannelChatScreenState extends State<ChannelChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
+  bool _calling = false;
   late final Stream<List<Map<String, dynamic>>> _messageStream;
 
   @override
@@ -1332,6 +1334,34 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
   void dispose() {
     _messageController.dispose();
     super.dispose();
+  }
+
+  Future<void> _startAudioCall() async {
+    if (_calling) return;
+    final db = Supabase.instance.client;
+    final user = db.auth.currentUser;
+    if (user == null) return;
+    setState(() => _calling = true);
+    Room? room;
+    try {
+      final conversation = await db.from('direct_conversations').select('user_one,user_two').eq('id', widget.conversationId).single();
+      final calleeId = conversation['user_one'] == user.id ? conversation['user_two'] as String : conversation['user_one'] as String;
+      final roomName = 'discyou-' + widget.conversationId + '-' + DateTime.now().microsecondsSinceEpoch.toString();
+      final call = await db.from('call_signals').insert({'conversation_id': widget.conversationId, 'caller_id': user.id, 'callee_id': calleeId, 'room_name': roomName, 'status': 'ringing'}).select('id').single();
+      final response = await db.functions.invoke('livekit-token', body: {'call_id': call['id']});
+      if (response.status < 200 || response.status >= 300) throw Exception('Не удалось получить токен звонка.');
+      final data = response.data as Map<String, dynamic>;
+      room = Room();
+      await room.connect(data['server_url'] as String, data['participant_token'] as String);
+      await room.localParticipant?.setMicrophoneEnabled(true);
+      if (!mounted) { await room.disconnect(); return; }
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => DiscYouCallScreen(room: room!, otherName: widget.otherName, callId: call['id'] as String)));
+    } catch (error) {
+      await room?.disconnect();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось начать звонок: $error')));
+    } finally {
+      if (mounted) setState(() => _calling = false);
+    }
   }
 
   Future<void> _sendMessage() async {
@@ -1911,7 +1941,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.otherName)),
+      appBar: AppBar(
+        title: Text(widget.otherName),
+        actions: [IconButton(tooltip: 'Аудиозвонок', onPressed: _calling ? null : _startAudioCall, icon: _calling ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.call_rounded))],
+      ),
       body: Column(children: [
         Expanded(
           child: StreamBuilder<List<Map<String, dynamic>>>(
@@ -1979,6 +2012,50 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
 }
 
 
+class DiscYouCallScreen extends StatefulWidget {
+  const DiscYouCallScreen({super.key, required this.room, required this.otherName, required this.callId});
+  final Room room;
+  final String otherName;
+  final String callId;
+  @override
+  State<DiscYouCallScreen> createState() => _DiscYouCallScreenState();
+}
+
+class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
+  bool _muted = false;
+  bool _ending = false;
+  Future<void> _toggleMute() async {
+    final next = !_muted;
+    await widget.room.localParticipant?.setMicrophoneEnabled(!next);
+    if (mounted) setState(() => _muted = next);
+  }
+  Future<void> _endCall() async {
+    if (_ending) return;
+    setState(() => _ending = true);
+    try { await Supabase.instance.client.from('call_signals').update({'status': 'ended', 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', widget.callId); } catch (_) {}
+    await widget.room.disconnect();
+    if (mounted) Navigator.of(context).pop();
+  }
+  @override
+  void dispose() { widget.room.disconnect(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: discYouBackground,
+    body: SafeArea(child: Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      const Icon(Icons.graphic_eq_rounded, size: 72, color: discYouPurple),
+      const SizedBox(height: 24),
+      Text(widget.otherName, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 10),
+      const Text('Аудиозвонок DiscYou', style: TextStyle(color: Colors.white60)),
+      const SizedBox(height: 48),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        IconButton.filledTonal(tooltip: _muted ? 'Включить микрофон' : 'Выключить микрофон', onPressed: _toggleMute, icon: Icon(_muted ? Icons.mic_off_rounded : Icons.mic_rounded)),
+        const SizedBox(width: 32),
+        IconButton.filled(style: IconButton.styleFrom(backgroundColor: Colors.redAccent), tooltip: 'Завершить звонок', onPressed: _ending ? null : _endCall, icon: const Icon(Icons.call_end_rounded)),
+      ]),
+    ]))),
+  );
+}
 class _SimpleTab extends StatelessWidget {
   const _SimpleTab({required this.icon, required this.title, required this.subtitle});
 
