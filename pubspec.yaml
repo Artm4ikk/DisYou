@@ -17,9 +17,20 @@ dependencies:
   firebase_messaging: ^17.2.0
 
 dev_dependencies:
+  flutter_launcher_icons: ^0.14.4
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/discyou_icon.jpg
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/discyou_icon.jpg"
+  adaptive_icon_background: "#0B0814"
+  adaptive_icon_foreground: "assets/discyou_icon.jpg"
+  min_sdk_android: 24
