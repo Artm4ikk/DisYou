@@ -216,7 +216,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   String get _normalizedPhone =>
-      _phoneController.text.replaceAll(RegExp(r'[\s()-]'), '');
+      _phoneE164.replaceAll(RegExp(r'[\\s()-]'), '');
 
   String get _normalizedIdentifier =>
       _identifierController.text.trim().replaceAll(RegExp(r'[\s()-]'), '');
