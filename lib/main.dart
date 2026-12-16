@@ -10,6 +10,17 @@ import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+const MethodChannel _callServiceChannel = MethodChannel('com.discyou/call_service');
+
+Future<void> _startCallForegroundService(String otherName) async {
+  try { await _callServiceChannel.invokeMethod('start', {'name': otherName}); }
+  catch (error) { debugPrint('Could not start call foreground service: $error'); }
+}
+
+Future<void> _stopCallForegroundService() async {
+  try { await _callServiceChannel.invokeMethod('stop'); }
+  catch (error) { debugPrint('Could not stop call foreground service: $error'); }
+}
 
 const Color discYouBackground = Color(0xFF0B0814);
 const Color discYouSurface = Color(0xFF171126);
@@ -297,6 +308,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
         data['participant_token'] as String,
       );
       await room.localParticipant?.setMicrophoneEnabled(true);
+      await _startCallForegroundService(callerName);
       if (!mounted) {
         await room.disconnect();
         return;
@@ -2080,6 +2092,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       room = Room();
       await room.connect(data['server_url'] as String, data['participant_token'] as String);
       await room.localParticipant?.setMicrophoneEnabled(true);
+      await _startCallForegroundService(widget.otherName);
       if (!mounted) { await room.disconnect(); return; }
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => DiscYouCallScreen(room: room!, otherName: widget.otherName, callId: call['id'] as String)));
     } catch (error) {
@@ -2350,10 +2363,11 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
     setState(() => _ending = true);
     try { await Supabase.instance.client.from('call_signals').update({'status': 'ended', 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', widget.callId); } catch (_) {}
     await widget.room.disconnect();
+    await _stopCallForegroundService();
     if (mounted) Navigator.of(context).pop();
   }
   @override
-  void dispose() { _outgoingRingTimer?.cancel(); widget.room.disconnect(); super.dispose(); }
+  void dispose() { _outgoingRingTimer?.cancel(); widget.room.disconnect(); _stopCallForegroundService(); super.dispose(); }
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: discYouBackground,
