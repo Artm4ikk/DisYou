@@ -1788,18 +1788,38 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                       Supabase.instance.client.auth.currentUser?.id;
                     final mine = currentUserId != null &&
                       message['author_id'] == currentUserId;
+                    final createdAt = DateTime.parse(message['created_at'] as String).toLocal();
+                    final timeLabel = '${createdAt.hour.toString().padLeft(2, '0')}:${createdAt.minute.toString().padLeft(2, '0')}';
                     return Align(
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                      child: Container(
-                        constraints: const BoxConstraints(maxWidth: 320),
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: mine ? const Color(0xFF39205F) : discYouSurface,
-                          borderRadius: BorderRadius.circular(16),
+                      child: GestureDetector(
+                        onLongPress: () async {
+                          await Clipboard.setData(ClipboardData(text: message['content'] as String));
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Сообщение скопировано')),
+                            );
+                          }
+                        },
+                        child: Container(
+                          constraints: const BoxConstraints(maxWidth: 320),
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: mine ? const Color(0xFF39205F) : discYouSurface,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(message['content'] as String),
+                              const SizedBox(height: 4),
+                              Text(timeLabel, style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                            ],
+                          ),
                         ),
-                        child: Text(message['content'] as String),
                       ),
                     );
                   },
