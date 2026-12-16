@@ -120,6 +120,30 @@ class DiscYouApp extends StatelessWidget {
           surface: discYouSurface,
         ),
         useMaterial3: true,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: discYouBackground,
+          foregroundColor: Colors.white,
+          centerTitle: false,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          titleTextStyle: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          height: 72,
+          backgroundColor: discYouSurface,
+          indicatorColor: discYouPurple.withOpacity(0.24),
+          labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+            color: states.contains(WidgetState.selected) ? Colors.white : Colors.white54,
+            fontSize: 11,
+            fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+          )),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          backgroundColor: const Color(0xFF251A38),
+          contentTextStyle: const TextStyle(color: Colors.white),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: discYouSurface,
@@ -961,30 +985,41 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: discYouBackground,
-        title: const Text(
-          'DiscYou',
-          style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.3),
-        ),
-        actions: [
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.notifications_none_rounded),
+        titleSpacing: 18,
+        title: Row(children: [
+          Container(
+            width: 34, height: 34,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(11),
+              gradient: const LinearGradient(colors: [discYouPurple, discYouPink]),
+              boxShadow: [BoxShadow(color: discYouPurple.withOpacity(0.28), blurRadius: 14)],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: Image.asset('assets/discyou_icon.jpg', fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const Icon(Icons.forum_rounded, size: 20)),
+            ),
           ),
+          const SizedBox(width: 11),
+          const Text('DiscYou'),
           const SizedBox(width: 8),
-        ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(color: discYouPurple.withOpacity(0.16), borderRadius: BorderRadius.circular(8)),
+            child: const Text('BETA', style: TextStyle(color: Color(0xFFD8BFFF), fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          ),
+        ]),
       ),
       body: pages[_selectedIndex],
       bottomNavigationBar: NavigationBar(
-        backgroundColor: discYouSurface,
-        indicatorColor: discYouPurple.withOpacity(0.25),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() => _selectedIndex = index),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Главная'),
-          NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'Обзор'),
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Чаты'),
-          NavigationDestination(icon: Icon(Icons.person_outline), label: 'Профиль'),
+          NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore_rounded), label: 'Обзор'),
+          NavigationDestination(icon: Icon(Icons.forum_outlined), selectedIcon: Icon(Icons.forum_rounded), label: 'Чаты'),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person_rounded), label: 'Профиль'),
         ],
       ),
     );
@@ -1340,27 +1375,29 @@ class _HomeTabState extends State<_HomeTab> {
         padding: const EdgeInsets.all(20),
         children: [
           Container(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(28),
               gradient: const LinearGradient(
-                colors: [Color(0xFF39205F), Color(0xFF211431)],
+                colors: [Color(0xFF51277D), Color(0xFF28183F), Color(0xFF171126)],
                 begin: Alignment.topLeft, end: Alignment.bottomRight,
+                stops: [0, 0.58, 1],
               ),
-              border: Border.all(color: discYouPurple.withOpacity(0.35)),
+              border: Border.all(color: discYouPurple.withOpacity(0.42)),
+              boxShadow: [BoxShadow(color: discYouPurple.withOpacity(0.13), blurRadius: 30, offset: const Offset(0, 12))],
             ),
             child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('ТВОЁ ПРОСТРАНСТВО', style: TextStyle(
-                  color: Color(0xFFD8BFFF), fontSize: 11,
-                  fontWeight: FontWeight.bold, letterSpacing: 1.5)),
-                SizedBox(height: 12),
-                Text('Найди своих.', style: TextStyle(
-                  fontSize: 28, fontWeight: FontWeight.w800)),
-                SizedBox(height: 8),
-                Text('Создавай сообщества, общайся и делись тем, что важно.',
-                  style: TextStyle(color: Colors.white70, height: 1.4)),
+                Row(children: [
+                  Icon(Icons.auto_awesome_rounded, color: Color(0xFFE7CFFF), size: 16),
+                  SizedBox(width: 7),
+                  Text('ТВОЁ ПРОСТРАНСТВО', style: TextStyle(color: Color(0xFFE7CFFF), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.6)),
+                ]),
+                SizedBox(height: 14),
+                Text('Найди своих.', style: TextStyle(fontSize: 30, height: 1.05, fontWeight: FontWeight.w900, letterSpacing: -0.6)),
+                SizedBox(height: 10),
+                Text('Создавай сообщества, общайся и делись тем, что важно.', style: TextStyle(color: Colors.white70, height: 1.45, fontSize: 14)),
               ],
             ),
           ),
