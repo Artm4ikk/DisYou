@@ -53,8 +53,7 @@ create trigger on_auth_user_created
   for each row execute procedure public.handle_new_user();
 
 -- Trigger functions are not intended to be called directly by API roles.
-revoke all on function public.handle_new_user() from public;
-revoke all on function public.handle_new_user() from anon;
+revoke all on function public.handle_new_user() from public, anon, authenticated;
 
 create or replace function public.set_updated_at()
 returns trigger
