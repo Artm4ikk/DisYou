@@ -233,6 +233,7 @@ grant execute on function public.create_community(text, text) to authenticated;
 grant execute on function public.create_channel(uuid, text, text) to authenticated;
 
 grant select on public.communities, public.community_members, public.channels, public.messages to authenticated;
+grant insert on public.community_members to authenticated;
 grant insert, delete on public.messages to authenticated;
 
 -- Enable Supabase Realtime delivery for messages; ignore if already included.
