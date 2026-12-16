@@ -1391,7 +1391,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                 return ListView.builder(
                   reverse: true,
                   padding: const EdgeInsets.all(16),
-                  itemCount: ordered.length,
+                  itemCount: messages.length,
                   itemBuilder: (context, index) {
                     final message = messages[index];
                     final currentUserId =
@@ -1931,7 +1931,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 padding: const EdgeInsets.all(16),
                 itemCount: ordered.length,
                 itemBuilder: (context, index) {
-                  final message = ordered[index];
+                  final message = messages[index];
                   final mine = message['sender_id'] == Supabase.instance.client.auth.currentUser?.id;
                   return Align(
                     alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
