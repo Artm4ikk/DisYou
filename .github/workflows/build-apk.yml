@@ -177,7 +177,7 @@ jobs:
                       Notification.Builder(this)
                   }}.setSmallIcon(android.R.drawable.sym_call_incoming)
                     .setContentTitle("DiscYou — аудиозвонок")
-                    .setContentText("Разговор с ${{name}} продолжается")
+                    .setContentText("Разговор с " + name + " продолжается")
                     .setOngoing(true)
                     .setCategory(Notification.CATEGORY_CALL)
                     .build()
