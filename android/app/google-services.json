@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "979063389666",
+    "project_id": "discyou-50080",
+    "storage_bucket": "discyou-50080.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:979063389666:android:12ece21e59d08d78d0cdbb",
+        "android_client_info": {
+          "package_name": "com.discyou.discyou"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyCdVfTklSPdQukCf6MtrzlHXY0j9YKGeYA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
