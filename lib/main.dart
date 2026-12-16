@@ -1486,7 +1486,6 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
   final _searchController = TextEditingController();
   bool _loading = true;
   bool _searching = false;
-  String _searchText = '';
   List<Map<String, dynamic>> _searchResults = [];
   List<Map<String, dynamic>> _friends = [];
   List<Map<String, dynamic>> _incoming = [];
@@ -1611,7 +1610,6 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
     }
     setState(() {
       _searching = true;
-      _searchText = query;
     });
     try {
       final rows = await Supabase.instance.client.from('profiles')
@@ -1982,3 +1980,30 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   }
 }
 
+
+class _SimpleTab extends StatelessWidget {
+  const _SimpleTab({required this.icon, required this.title, required this.subtitle});
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 54, color: discYouPurple),
+            const SizedBox(height: 18),
+            Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54)),
+          ],
+        ),
+      ),
+    );
+  }
+}
