@@ -2097,7 +2097,6 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   bool _sending = false;
   bool _calling = false;
   bool _sendingImage = false;
-  bool _speakerOn = false;
   bool _initialMessageSnapshotLoaded = false;
   String? _lastObservedMessageId;
   final ImagePicker _imagePicker = ImagePicker();
