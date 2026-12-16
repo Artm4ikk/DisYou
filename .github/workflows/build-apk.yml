@@ -23,6 +23,7 @@ jobs:
       - name: Download DiscYou app artwork
         run: |
           mkdir -p assets
+          python3 -m pip install --break-system-packages pillow
           if ! curl --retry 2 --retry-delay 2 --connect-timeout 15 --max-time 45 --fail --location --silent --show-error "https://i.ibb.co/VWSW8447/IMG-20261216-191413-414.jpg" --output assets/discyou_icon.jpg || ! test -s assets/discyou_icon.jpg; then
             echo "Artwork host unavailable; generating a branded fallback icon so the APK build can continue."
             python3 - <<'PY'
