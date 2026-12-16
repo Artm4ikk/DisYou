@@ -71,6 +71,11 @@ jobs:
           if "CallForegroundService" not in manifest:
               manifest = manifest.replace("</application>", service + "\n    </application>")
           manifest_path.write_text(manifest)
+          gradle_path = Path("android/app/build.gradle.kts")
+          if gradle_path.exists():
+              gradle = gradle_path.read_text()
+              gradle = gradle.replace("minSdk = flutter.minSdkVersion", "minSdk = 24")
+              gradle_path.write_text(gradle)
           main_activity = next(Path("android/app/src/main/kotlin").rglob("MainActivity.kt"))
           package = re.search(r"^package ([\w.]+)", main_activity.read_text(), re.M).group(1)
           main_activity.write_text(f"""package {package}
