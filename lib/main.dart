@@ -218,7 +218,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final username = _usernameController.text.trim().toLowerCase();
 
     if (_isPhone) {
-      if (!RegExp(r'^\+[1-9]\d{7,14}.hasMatch(phone)) {
+      if (!RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(phone)) {
         _showMessage('Введи номер в международном формате, например +4915112345678.');
         return;
       }
@@ -283,7 +283,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   Future<void> _verifyPhoneOtp() async {
     final phone = _normalizedPhone;
     final token = _otpController.text.trim();
-    if (!RegExp(r'^\d{6}.hasMatch(token)) {
+    if (!RegExp(r'^\d{6}$').hasMatch(token)) {
       _showMessage('Введи шестизначный код из SMS.');
       return;
     }
