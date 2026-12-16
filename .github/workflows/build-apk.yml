@@ -2,6 +2,12 @@ name: Build and validate DiscYou
 
 on:
   workflow_dispatch:
+    inputs:
+      build_apk:
+        description: "Собрать APK (только после завершения настройки)"
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [main]
   pull_request:
@@ -22,6 +28,28 @@ jobs:
 
       - name: Generate Android platform files
         run: flutter create --platforms=android --org com.discyou .
+
+      - name: Configure Firebase Android plugin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path("android/settings.gradle.kts")
+          app = Path("android/app/build.gradle.kts")
+          if not settings.exists() or not app.exists():
+              raise SystemExit("Flutter Android Gradle files were not generated")
+          s = settings.read_text()
+          if 'com.google.gms.google-services' not in s:
+              s = s.replace("plugins {", 'plugins {\n    id("com.google.gms.google-services") version "4.6.0" apply false', 1)
+          settings.write_text(s)
+          a = app.read_text()
+          if 'id("com.google.gms.google-services")' not in a:
+              a = a.replace("plugins {", 'plugins {\n    id("com.google.gms.google-services")', 1)
+          app.write_text(a)
+          config = Path("android/app/google-services.json")
+          if not config.exists():
+              raise SystemExit("Missing android/app/google-services.json")
+          print("Firebase Google Services plugin and configuration file are present.")
+          PY
 
       - name: Ensure Android internet permission
         run: |
@@ -204,9 +232,11 @@ jobs:
         run: flutter test
 
       - name: Build Android APK
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_apk == true }}
         run: flutter build apk --release --dart-define=SUPABASE_URL=https://upeyieiseuzmzpghhlmr.supabase.co --dart-define=SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVwZXlpZWlzZXV6bXpwZ2hobG1yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNDUxMTQsImV4cCI6MjExMjkyMTExNH0.w6F4g-UAQXa_hs5PLeayKDogd4y_SEq7KwiqvFfyByI
 
       - name: Upload APK
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_apk == true }}
         uses: actions/upload-artifact@v4
         with:
           name: DiscYou-Android-APK
