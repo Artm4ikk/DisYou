@@ -1393,7 +1393,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                   padding: const EdgeInsets.all(16),
                   itemCount: ordered.length,
                   itemBuilder: (context, index) {
-                    final message = ordered[index];
+                    final message = messages[index];
                     final currentUserId =
                       Supabase.instance.client.auth.currentUser?.id;
                     final mine = currentUserId != null &&
@@ -1926,9 +1926,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               if (messages.isEmpty) {
                 return const Center(child: Text('Начни переписку с первым сообщением.'));
               }
-              final ordered = messages.reversed.toList();
               return ListView.builder(
-                reverse: true,
+                reverse: false,
                 padding: const EdgeInsets.all(16),
                 itemCount: ordered.length,
                 itemBuilder: (context, index) {
