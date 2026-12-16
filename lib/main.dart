@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -12,6 +14,20 @@ const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 const MethodChannel _callServiceChannel = MethodChannel('com.discyou/call_service');
 String? _activeDirectConversationId;
+bool _firebaseReady = false;
+
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+}
+
+Future<void> _sendPushNotification(Map<String, dynamic> body) async {
+  try {
+    await Supabase.instance.client.functions.invoke('push-notification', body: body);
+  } catch (error) {
+    debugPrint('Push notification request failed: $error');
+  }
+}
 
 Future<void> _requestAndroidNotifications() async {
   try { await _callServiceChannel.invokeMethod('requestNotifications'); }
@@ -58,6 +74,16 @@ bool isValidDiscYouMessage(String content) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (Platform.isAndroid) {
+    try {
+      await Firebase.initializeApp();
+      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+      _firebaseReady = true;
+    } catch (error) {
+      debugPrint('Firebase initialization failed: $error');
+    }
+  }
 
   var configured = false;
   if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
@@ -192,6 +218,7 @@ class IncomingCallWatcher extends StatefulWidget {
 
 class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
   StreamSubscription<List<Map<String, dynamic>>>? _subscription;
+  StreamSubscription<String>? _tokenRefreshSubscription;
   Timer? _ringTimer;
   String? _activeCallId;
   bool _dialogOpen = false;
@@ -201,7 +228,38 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
     super.initState();
     _listenForCalls();
     _listenForDirectMessages();
+    _setupPushNotifications();
     WidgetsBinding.instance.addPostFrameCallback((_) => _requestAndroidNotifications());
+  }
+
+  Future<void> _setupPushNotifications() async {
+    if (!_firebaseReady) return;
+    try {
+      final messaging = FirebaseMessaging.instance;
+      final settings = await messaging.requestPermission(alert: true, badge: true, sound: true);
+      if (settings.authorizationStatus == AuthorizationStatus.denied) return;
+      final token = await messaging.getToken();
+      if (token != null) await _savePushToken(token);
+      _tokenRefreshSubscription = messaging.onTokenRefresh.listen(_savePushToken);
+    } catch (error) {
+      debugPrint('Firebase Messaging setup failed: $error');
+    }
+  }
+
+  Future<void> _savePushToken(String token) async {
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      await db.from('push_tokens').upsert({
+        'token': token,
+        'user_id': userId,
+        'platform': 'android',
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'token');
+    } catch (error) {
+      debugPrint('Push token registration failed: $error');
+    }
   }
 
   RealtimeChannel? _directMessageChannel;
@@ -369,6 +427,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
   void dispose() {
     _ringTimer?.cancel();
     _subscription?.cancel();
+    _tokenRefreshSubscription?.cancel();
     if (_directMessageChannel != null) {
       Supabase.instance.client.removeChannel(_directMessageChannel!);
     }
@@ -2133,6 +2192,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       final calleeId = conversation['user_one'] == user.id ? conversation['user_two'] as String : conversation['user_one'] as String;
       final roomName = 'discyou-' + widget.conversationId + '-' + DateTime.now().microsecondsSinceEpoch.toString();
       final call = await db.from('call_signals').insert({'conversation_id': widget.conversationId, 'caller_id': user.id, 'callee_id': calleeId, 'room_name': roomName, 'status': 'ringing'}).select('id').single();
+      await _sendPushNotification({'type': 'call', 'call_id': call['id']});
       final response = await db.functions.invoke('livekit-token', body: {'call_id': call['id']});
       if (response.status < 200 || response.status >= 300) throw Exception('Не удалось получить токен звонка.');
       final data = response.data as Map<String, dynamic>;
@@ -2189,11 +2249,12 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       await Supabase.instance.client.storage
           .from('direct-chat-images')
           .upload(path, file, fileOptions: FileOptions(contentType: mimeType));
-      await Supabase.instance.client.from('direct_messages').insert({
+      final inserted = await Supabase.instance.client.from('direct_messages').insert({
         'conversation_id': widget.conversationId,
         'sender_id': user.id,
         'content': 'photo:$path',
-      });
+      }).select('id').single();
+      await _sendPushNotification({'type': 'message', 'message_id': inserted['id']});
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2212,11 +2273,12 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     if (user == null) return;
     setState(() => _sending = true);
     try {
-      await Supabase.instance.client.from('direct_messages').insert({
+      final inserted = await Supabase.instance.client.from('direct_messages').insert({
         'conversation_id': widget.conversationId,
         'sender_id': user.id,
         'content': content,
-      });
+      }).select('id').single();
+      await _sendPushNotification({'type': 'message', 'message_id': inserted['id']});
       _messageController.clear();
     } catch (error) {
       if (mounted) {
