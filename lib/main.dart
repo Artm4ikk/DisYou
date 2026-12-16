@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -200,6 +201,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _hidePassword = true;
   bool _busy = false;
   String? _phoneBeingVerified;
+  String _phoneE164 = '';
 
   @override
   void dispose() {
@@ -482,11 +484,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         icon: Icons.alternate_email,
                       ),
                       const SizedBox(height: 13),
-                      _field(
-                        controller: _phoneController,
-                        hint: 'Номер телефона (+49...)',
-                        icon: Icons.phone_outlined,
-                        keyboardType: TextInputType.phone,
+                      IntlPhoneField(
+                        initialCountryCode: 'RU',
+                        languageCode: 'ru',
+                        disableLengthCheck: false,
+                        invalidNumberMessage: 'Проверь номер телефона',
+                        decoration: const InputDecoration(
+                          hintText: 'Номер телефона',
+                          prefixIcon: Icon(Icons.phone_outlined, color: Color(0xFFC7A6FF)),
+                        ),
+                        onChanged: (phone) {
+                          _phoneE164 = phone.completeNumber;
+                        },
                       ),
                       const SizedBox(height: 13),
                       _field(
