@@ -125,7 +125,7 @@ jobs:
 
               private fun showDiscYouNotification(channelId: String, title: String, body: String, category: String) {{
                   try {{
-                      val manager = getSystemService(NotificationManager::class.java)
+                      val manager = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as NotificationManager
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
                           manager.createNotificationChannel(NotificationChannel(channelId, title, NotificationManager.IMPORTANCE_HIGH))
                       }}
@@ -183,7 +183,7 @@ jobs:
                   }}
                   return START_NOT_STICKY
               }}
-              override fun onDestroy() {{ stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy() }}
+              override fun onDestroy() {{ stopForeground(true); super.onDestroy() }}
           }}
           """)
           print("Android microphone foreground service and notification permissions configured.")
