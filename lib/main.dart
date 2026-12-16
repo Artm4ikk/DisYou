@@ -2345,7 +2345,31 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.otherName),
+        titleSpacing: 4,
+        title: Row(children: [
+          Container(
+            width: 38, height: 38,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(colors: [discYouPurple, discYouPink]),
+              boxShadow: [BoxShadow(color: discYouPurple.withOpacity(0.22), blurRadius: 12)],
+            ),
+            child: Center(child: Text(
+              widget.otherName.trim().isEmpty ? '?' : widget.otherName.trim().characters.first.toUpperCase(),
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16),
+            )),
+          ),
+          const SizedBox(width: 11),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(widget.otherName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              const Text('Личный чат', style: TextStyle(fontSize: 11, color: Colors.white54)),
+            ],
+          )),
+        ]),
         actions: [IconButton(tooltip: 'Аудиозвонок', onPressed: _calling ? null : _startAudioCall, icon: _calling ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.call_rounded))],
       ),
       body: Column(children: [
@@ -2391,8 +2415,19 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
-                        color: mine ? const Color(0xFF39205F) : discYouSurface,
-                        borderRadius: BorderRadius.circular(16),
+                        gradient: mine ? const LinearGradient(
+                          begin: Alignment.topLeft, end: Alignment.bottomRight,
+                          colors: [Color(0xFF713BC0), Color(0xFF39205F)],
+                        ) : null,
+                        color: mine ? null : discYouSurface,
+                        borderRadius: BorderRadius.only(
+                          topLeft: const Radius.circular(18),
+                          topRight: const Radius.circular(18),
+                          bottomLeft: Radius.circular(mine ? 18 : 5),
+                          bottomRight: Radius.circular(mine ? 5 : 18),
+                        ),
+                        border: Border.all(color: mine ? discYouPurple.withOpacity(0.22) : Colors.white.withOpacity(0.045)),
+                        boxShadow: mine ? [BoxShadow(color: discYouPurple.withOpacity(0.10), blurRadius: 14, offset: const Offset(0, 5))] : null,
                       ),
                       child: _DirectMessageContent(content: message['content'] as String),
                     ),
