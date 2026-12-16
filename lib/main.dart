@@ -188,26 +188,41 @@ class WelcomeScreen extends StatefulWidget {
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
   final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _otpController = TextEditingController();
   final _passwordController = TextEditingController();
   final _usernameController = TextEditingController();
   bool _isRegister = false;
+  bool _isPhone = false;
+  bool _awaitingPhoneOtp = false;
   bool _hidePassword = true;
   bool _busy = false;
 
   @override
   void dispose() {
     _emailController.dispose();
+    _phoneController.dispose();
+    _otpController.dispose();
     _passwordController.dispose();
     _usernameController.dispose();
     super.dispose();
   }
 
+  String get _normalizedPhone =>
+      _phoneController.text.replaceAll(RegExp(r'[\\s()\\-]'), '');
+
   Future<void> _submit() async {
     final email = _emailController.text.trim();
+    final phone = _normalizedPhone;
     final password = _passwordController.text;
     final username = _usernameController.text.trim().toLowerCase();
 
-    if (!isValidDiscYouEmail(email)) {
+    if (_isPhone) {
+      if (!RegExp(r'^\\+[1-9]\\d{7,14}$').hasMatch(phone)) {
+        _showMessage('Введи номер в международном формате, например +4915112345678.');
+        return;
+      }
+    } else if (!isValidDiscYouEmail(email)) {
       _showMessage('Укажи корректный адрес электронной почты.');
       return;
     }
@@ -215,8 +230,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       _showMessage('Пароль должен содержать минимум 8 символов.');
       return;
     }
-    if (_isRegister &&
-        !isValidDiscYouUsername(username)) {
+    if (_isRegister && !isValidDiscYouUsername(username)) {
       _showMessage('Username: 3–24 символа, только a-z, 0-9 и _.');
       return;
     }
@@ -224,20 +238,38 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     setState(() => _busy = true);
     try {
       if (_isRegister) {
-        final response = await Supabase.instance.client.auth.signUp(
-          email: email,
-          password: password,
-          data: {'username': username},
-        );
+        final response = _isPhone
+            ? await Supabase.instance.client.auth.signUp(
+                phone: phone,
+                password: password,
+                data: {'username': username},
+              )
+            : await Supabase.instance.client.auth.signUp(
+                email: email,
+                password: password,
+                data: {'username': username},
+              );
         if (!mounted) return;
         if (response.session == null) {
-          _showMessage('Проверь почту и подтверди регистрацию.');
+          if (_isPhone) {
+            setState(() => _awaitingPhoneOtp = true);
+            _showMessage('SMS с кодом отправлено. Введи код из сообщения.');
+          } else {
+            _showMessage('Проверь почту и подтверди регистрацию.');
+          }
         }
       } else {
-        await Supabase.instance.client.auth.signInWithPassword(
-          email: email,
-          password: password,
-        );
+        if (_isPhone) {
+          await Supabase.instance.client.auth.signInWithPassword(
+            phone: phone,
+            password: password,
+          );
+        } else {
+          await Supabase.instance.client.auth.signInWithPassword(
+            email: email,
+            password: password,
+          );
+        }
       }
     } on AuthException catch (error) {
       if (mounted) _showMessage(_friendlyAuthError(error.message));
@@ -248,10 +280,43 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
 
+  Future<void> _verifyPhoneOtp() async {
+    final phone = _normalizedPhone;
+    final token = _otpController.text.trim();
+    if (!RegExp(r'^\\d{6}$').hasMatch(token)) {
+      _showMessage('Введи шестизначный код из SMS.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await Supabase.instance.client.auth.verifyOTP(
+        phone: phone,
+        token: token,
+        type: OtpType.sms,
+      );
+      if (!mounted) return;
+      setState(() => _awaitingPhoneOtp = false);
+    } on AuthException catch (error) {
+      if (mounted) _showMessage(_friendlyAuthError(error.message));
+    } catch (_) {
+      if (mounted) _showMessage('Не удалось проверить код. Попробуй ещё раз.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   String _friendlyAuthError(String message) {
     final lower = message.toLowerCase();
     if (lower.contains('already registered') || lower.contains('already exists')) {
-      return 'Этот email уже зарегистрирован.';
+      return _isPhone
+          ? 'Этот номер уже зарегистрирован.'
+          : 'Этот email уже зарегистрирован.';
+    }
+    if (lower.contains('phone') && (lower.contains('disabled') || lower.contains('not enabled'))) {
+      return 'Вход по телефону ещё не включён в настройках Supabase.';
+    }
+    if (lower.contains('sms') || lower.contains('provider')) {
+      return 'Не настроена отправка SMS. Нужно подключить SMS-провайдера в Supabase.';
     }
     if (lower.contains('database error saving new user') ||
         lower.contains('duplicate key') ||
@@ -322,15 +387,38 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     ),
                     const SizedBox(height: 14),
                   ],
-                  TextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    autocorrect: false,
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.mail_outline),
-                      hintText: 'Электронная почта',
-                    ),
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Email'), icon: Icon(Icons.mail_outline)),
+                      ButtonSegment(value: true, label: Text('Телефон'), icon: Icon(Icons.phone_outlined)),
+                    ],
+                    selected: {_isPhone},
+                    onSelectionChanged: _busy || _awaitingPhoneOtp
+                        ? null
+                        : (selection) => setState(() => _isPhone = selection.first),
                   ),
+                  const SizedBox(height: 14),
+                  if (_isPhone)
+                    TextField(
+                      controller: _phoneController,
+                      keyboardType: TextInputType.phone,
+                      autocorrect: false,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.phone_outlined),
+                        hintText: 'Номер телефона (+49...)',
+                        helperText: 'Укажи код страны, например +49 или +7.',
+                      ),
+                    )
+                  else
+                    TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.mail_outline),
+                        hintText: 'Электронная почта',
+                      ),
+                    ),
                   const SizedBox(height: 14),
                   TextField(
                     controller: _passwordController,
@@ -347,6 +435,27 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 22),
+                  if (_awaitingPhoneOtp) ...[
+                    TextField(
+                      controller: _otpController,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.sms_outlined),
+                        hintText: 'Код из SMS',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 54,
+                      child: FilledButton(
+                        onPressed: _busy ? null : _verifyPhoneOtp,
+                        child: _busy
+                            ? const CircularProgressIndicator()
+                            : const Text('Подтвердить номер'),
+                      ),
+                    ),
+                  ] else
                   SizedBox(
                     height: 54,
                     child: DecoratedBox(
@@ -395,8 +504,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ),
                   const SizedBox(height: 18),
                   const Text(
-                    'Аккаунты и пароли обрабатываются Supabase Auth. '
-                    'Не используй здесь пароль от других сервисов.',
+                    'Можно зарегистрироваться и входить через email или номер телефона. '
+                    'Для подтверждения телефона нужен SMS-код.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white38, fontSize: 12),
                   ),
