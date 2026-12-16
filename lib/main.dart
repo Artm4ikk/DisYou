@@ -2449,6 +2449,7 @@ class DiscYouCallScreen extends StatefulWidget {
   final Room room;
   final String otherName;
   final String callId;
+
   @override
   State<DiscYouCallScreen> createState() => _DiscYouCallScreenState();
 }
@@ -2457,23 +2458,96 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
   bool _muted = false;
   bool _ending = false;
   bool _speakerOn = false;
-  Timer? _outgoingRingTimer;
+  bool _polling = false;
+  bool _disposed = false;
+  String _status = 'Соединяем…';
+  DateTime? _connectedAt;
+  DateTime? _createdAt;
+  Timer? _ticker;
+  int _elapsedSeconds = 0;
 
   @override
   void initState() {
     super.initState();
-    if (widget.room.remoteParticipants.isEmpty) {
-      SystemSound.play(SystemSoundType.alert);
-      _outgoingRingTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-        if (widget.room.remoteParticipants.isNotEmpty) {
-          _outgoingRingTimer?.cancel();
-          _outgoingRingTimer = null;
-        } else {
-          SystemSound.play(SystemSoundType.alert);
-        }
-        if (mounted) setState(() {});
-      });
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || _ending) return;
+      final connected = widget.room.remoteParticipants.isNotEmpty;
+      if (connected && _connectedAt == null) {
+        setState(() {
+          _connectedAt = DateTime.now();
+          _status = 'На связи';
+        });
+      } else if (!connected && _connectedAt == null && _status == 'Соединяем…') {
+        setState(() => _status = 'Вызов…');
+      }
+      if (_connectedAt != null) {
+        setState(() => _elapsedSeconds = DateTime.now().difference(_connectedAt!).inSeconds);
+      }
+      _refreshCallState();
+    });
+  }
+
+  String get _formattedDuration {
+    final minutes = (_elapsedSeconds ~/ 60).toString().padLeft(2, '0');
+    final seconds = (_elapsedSeconds % 60).toString().padLeft(2, '0');
+    final hours = _elapsedSeconds ~/ 3600;
+    return hours > 0
+        ? '${hours.toString().padLeft(2, '0')}:$minutes:$seconds'
+        : '$minutes:$seconds';
+  }
+
+  Future<void> _refreshCallState() async {
+    if (_polling || _ending || _disposed) return;
+    _polling = true;
+    try {
+      final row = await Supabase.instance.client
+          .from('call_signals')
+          .select('status,created_at')
+          .eq('id', widget.callId)
+          .maybeSingle();
+      if (!mounted || row == null || _ending) return;
+      final status = row['status'] as String? ?? 'ringing';
+      _createdAt ??= DateTime.tryParse(row['created_at'] as String? ?? '');
+      if (status == 'ringing' && _createdAt != null &&
+          DateTime.now().difference(_createdAt!).inSeconds >= 60) {
+        await Supabase.instance.client.from('call_signals').update({
+          'status': 'missed',
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        }).eq('id', widget.callId).eq('status', 'ringing');
+        await _closeAfterRemoteEnd('Нет ответа');
+        return;
+      }
+      if (status == 'declined') {
+        await _closeAfterRemoteEnd('Звонок отклонён');
+      } else if (status == 'missed') {
+        await _closeAfterRemoteEnd('Пропущенный вызов');
+      } else if (status == 'cancelled') {
+        await _closeAfterRemoteEnd('Вызов отменён');
+      } else if (status == 'ended') {
+        await _closeAfterRemoteEnd('Звонок завершён');
+      } else if (status == 'accepted' && _connectedAt == null && mounted) {
+        setState(() => _status = 'Собеседник отвечает…');
+      }
+    } catch (error) {
+      debugPrint('Call state refresh failed: $error');
+    } finally {
+      _polling = false;
     }
+  }
+
+  Future<void> _closeAfterRemoteEnd(String message) async {
+    if (!mounted || _ending) return;
+    setState(() {
+      _ending = true;
+      _status = message;
+    });
+    _ticker?.cancel();
+    await widget.room.disconnect();
+    await _stopCallForegroundService();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    await Future<void>.delayed(const Duration(milliseconds: 650));
+    if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _toggleSpeaker() async {
@@ -2491,45 +2565,222 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
   }
 
   Future<void> _toggleMute() async {
+    if (_ending) return;
     final next = !_muted;
-    await widget.room.localParticipant?.setMicrophoneEnabled(!next);
-    if (mounted) setState(() => _muted = next);
+    try {
+      await widget.room.localParticipant?.setMicrophoneEnabled(!next);
+      if (mounted) setState(() => _muted = next);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось переключить микрофон: $error')),
+        );
+      }
+    }
   }
+
   Future<void> _endCall() async {
     if (_ending) return;
-    _outgoingRingTimer?.cancel();
-    setState(() => _ending = true);
-    try { await Supabase.instance.client.from('call_signals').update({'status': 'ended', 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', widget.callId); } catch (_) {}
+    setState(() {
+      _ending = true;
+      _status = 'Завершаем звонок…';
+    });
+    _ticker?.cancel();
+    final finalStatus = _connectedAt == null ? 'cancelled' : 'ended';
+    try {
+      await Supabase.instance.client.from('call_signals').update({
+        'status': finalStatus,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', widget.callId);
+    } catch (error) {
+      debugPrint('Could not update call status: $error');
+    }
     await widget.room.disconnect();
     await _stopCallForegroundService();
     if (mounted) Navigator.of(context).pop();
   }
+
   @override
-  void dispose() { _outgoingRingTimer?.cancel(); widget.room.disconnect(); _stopCallForegroundService(); super.dispose(); }
+  void dispose() {
+    _disposed = true;
+    _ticker?.cancel();
+    widget.room.disconnect();
+    _stopCallForegroundService();
+    super.dispose();
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: discYouBackground,
-    body: SafeArea(child: Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-      const Icon(Icons.graphic_eq_rounded, size: 72, color: discYouPurple),
-      const SizedBox(height: 24),
-      Text(widget.otherName, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 10),
-      const Text('Аудиозвонок DiscYou', style: TextStyle(color: Colors.white60)),
-      const SizedBox(height: 48),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        IconButton.filledTonal(tooltip: _muted ? 'Включить микрофон' : 'Выключить микрофон', onPressed: _toggleMute, icon: Icon(_muted ? Icons.mic_off_rounded : Icons.mic_rounded)),
-        const SizedBox(width: 18),
-        IconButton.filledTonal(
-          tooltip: _speakerOn ? 'Выключить громкую связь' : 'Включить громкую связь',
-          onPressed: _toggleSpeaker,
-          icon: Icon(_speakerOn ? Icons.volume_up_rounded : Icons.volume_down_rounded),
+  Widget build(BuildContext context) {
+    final initials = widget.otherName.trim().isEmpty
+        ? '?'
+        : widget.otherName.trim().characters.first.toUpperCase();
+    return Scaffold(
+      backgroundColor: discYouBackground,
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF211238), Color(0xFF0B0814), Color(0xFF090711)],
+          ),
         ),
-        const SizedBox(width: 18),
-        IconButton.filled(style: IconButton.styleFrom(backgroundColor: Colors.redAccent), tooltip: 'Завершить звонок', onPressed: _ending ? null : _endCall, icon: const Icon(Icons.call_end_rounded)),
-      ]),
-    ]))),
-  );
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.lock_rounded, color: Colors.white54, size: 16),
+                    const SizedBox(width: 8),
+                    const Text('DiscYou · защищённый аудиозвонок',
+                        style: TextStyle(color: Colors.white60, fontSize: 12)),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: 'Свернуть звонок',
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              Container(
+                width: 142,
+                height: 142,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    colors: [discYouPurple, discYouPink],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  boxShadow: [
+                    BoxShadow(color: discYouPurple.withOpacity(0.28), blurRadius: 42, spreadRadius: 8),
+                  ],
+                ),
+                child: Center(
+                  child: Text(initials,
+                      style: const TextStyle(fontSize: 58, fontWeight: FontWeight.w800, color: Colors.white)),
+                ),
+              ),
+              const SizedBox(height: 30),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text(widget.otherName,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white)),
+              ),
+              const SizedBox(height: 12),
+              Text(_connectedAt == null ? _status : _formattedDuration,
+                  style: const TextStyle(fontSize: 17, color: Colors.white70, fontFeatures: [])),
+              const SizedBox(height: 8),
+              if (_connectedAt != null)
+                const Text('Соединение установлено',
+                    style: TextStyle(color: Color(0xFF7BE0A2), fontSize: 12))
+              else
+                const Text('Ожидаем подключения собеседника',
+                    style: TextStyle(color: Colors.white38, fontSize: 12)),
+              const Spacer(),
+              Container(
+                margin: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                padding: const EdgeInsets.fromLTRB(18, 24, 18, 20),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.06),
+                  borderRadius: BorderRadius.circular(30),
+                  border: Border.all(color: Colors.white.withOpacity(0.08)),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _CallControl(
+                          icon: _muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                          label: _muted ? 'Включить' : 'Микрофон',
+                          active: _muted,
+                          onTap: _ending ? null : _toggleMute,
+                        ),
+                        _CallControl(
+                          icon: _speakerOn ? Icons.volume_up_rounded : Icons.hearing_rounded,
+                          label: _speakerOn ? 'Динамик' : 'Наушник',
+                          active: _speakerOn,
+                          onTap: _ending ? null : _toggleSpeaker,
+                        ),
+                        _CallControl(
+                          icon: Icons.bluetooth_rounded,
+                          label: 'Bluetooth',
+                          active: false,
+                          onTap: null,
+                          disabledHint: 'Выбери Bluetooth-устройство в настройках Android',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 26),
+                    SizedBox(
+                      width: 76,
+                      height: 76,
+                      child: FloatingActionButton(
+                        heroTag: 'discyou_end_call',
+                        elevation: 0,
+                        backgroundColor: Colors.redAccent,
+                        onPressed: _ending ? null : _endCall,
+                        child: const Icon(Icons.call_end_rounded, size: 34, color: Colors.white),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text('Завершить звонок',
+                        style: TextStyle(color: Colors.white60, fontSize: 12)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
+
+class _CallControl extends StatelessWidget {
+  const _CallControl({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+    this.disabledHint,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback? onTap;
+  final String? disabledHint;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Material(
+          color: active ? discYouPurple.withOpacity(0.30) : Colors.white.withOpacity(0.09),
+          shape: const CircleBorder(),
+          child: IconButton(
+            onPressed: onTap,
+            tooltip: disabledHint ?? label,
+            iconSize: 27,
+            padding: const EdgeInsets.all(18),
+            icon: Icon(icon, color: onTap == null ? Colors.white30 : Colors.white),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+      ],
+    );
+  }
+}
+
 class _SimpleTab extends StatelessWidget {
   const _SimpleTab({required this.icon, required this.title, required this.subtitle});
 
