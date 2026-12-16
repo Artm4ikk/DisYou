@@ -56,6 +56,7 @@ jobs:
               "android.permission.FOREGROUND_SERVICE",
               "android.permission.FOREGROUND_SERVICE_MICROPHONE",
               "android.permission.WAKE_LOCK",
+              "android.permission.VIBRATE",
           ]
           for permission in permissions:
               if permission not in manifest:
@@ -74,7 +75,12 @@ jobs:
           package = re.search(r"^package ([\\w.]+)", main_activity.read_text(), re.M).group(1)
           main_activity.write_text(f"""package {package}
 
+          import android.Manifest
+          import android.app.Notification
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
           import android.content.Intent
+          import android.content.pm.PackageManager
           import android.os.Build
           import io.flutter.embedding.android.FlutterActivity
           import io.flutter.embedding.engine.FlutterEngine
@@ -96,8 +102,45 @@ jobs:
                               stopService(Intent(this, CallForegroundService::class.java))
                               result.success(true)
                           }}
+                          "requestNotifications" -> {{
+                              if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {{
+                                  requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 6202)
+                              }}
+                              result.success(true)
+                          }}
+                          "messageNotification" -> {{
+                              val body = call.argument<String>("body") ?: "Новое сообщение"
+                              showDiscYouNotification("discyou_messages", "DiscYou", body, Notification.CATEGORY_MESSAGE)
+                              result.success(true)
+                          }}
+                          "incomingCallNotification" -> {{
+                              val body = call.argument<String>("body") ?: "Входящий вызов"
+                              showDiscYouNotification("discyou_incoming_calls", "Входящий аудиозвонок", body, Notification.CATEGORY_CALL)
+                              result.success(true)
+                          }}
                           else -> result.notImplemented()
                       }}
+                  }}
+              }}
+
+              private fun showDiscYouNotification(channelId: String, title: String, body: String, category: String) {{
+                  try {{
+                      val manager = getSystemService(NotificationManager::class.java)
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                          manager.createNotificationChannel(NotificationChannel(channelId, title, NotificationManager.IMPORTANCE_HIGH))
+                      }}
+                      val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, channelId) else Notification.Builder(this)
+                      val notification = builder
+                          .setSmallIcon(android.R.drawable.sym_action_email)
+                          .setContentTitle(title)
+                          .setContentText(body)
+                          .setAutoCancel(true)
+                          .setCategory(category)
+                          .setDefaults(Notification.DEFAULT_SOUND or Notification.DEFAULT_VIBRATE)
+                          .build()
+                      manager.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+                  }} catch (error: SecurityException) {{
+                      android.util.Log.w("DiscYou", "Notification permission is not granted", error)
                   }}
               }}
           }}
