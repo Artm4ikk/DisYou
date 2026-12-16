@@ -1929,7 +1929,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               return ListView.builder(
                 reverse: false,
                 padding: const EdgeInsets.all(16),
-                itemCount: ordered.length,
+                itemCount: messages.length,
                 itemBuilder: (context, index) {
                   final message = messages[index];
                   final mine = message['sender_id'] == Supabase.instance.client.auth.currentUser?.id;
