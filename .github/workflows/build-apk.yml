@@ -25,6 +25,21 @@ jobs:
           mkdir -p assets
           curl --fail --location --silent --show-error "https://i.ibb.co/VWSW8447/IMG-20261216-191413-414.jpg" --output assets/discyou_icon.jpg
           test -s assets/discyou_icon.jpg
+          # Remove the black outer border while keeping the original artwork intact.
+          python3 - <<'PY'
+          from PIL import Image, ImageChops
+          image = Image.open("assets/discyou_icon.jpg").convert("RGB")
+          background = Image.new("RGB", image.size, (0, 0, 0))
+          diff = ImageChops.difference(image, background)
+          # Ignore tiny compression noise in near-black border pixels.
+          diff = diff.point(lambda value: 0 if value < 24 else 255)
+          bounds = diff.getbbox()
+          if bounds:
+              image.crop(bounds).save("assets/discyou_icon.jpg", quality=95)
+              print(f"Trimmed black border: {bounds}")
+          else:
+              print("Artwork appears fully black; keeping original image.")
+          PY
 
 
       - name: Set up Flutter
