@@ -1039,6 +1039,7 @@ class _ProfileTab extends StatefulWidget {
 class _ProfileTabState extends State<_ProfileTab> {
   late String _username;
   String _displayName = 'Пользователь DiscYou';
+  String _statusText = '';
   bool _saving = false;
 
   @override
@@ -1054,7 +1055,7 @@ class _ProfileTabState extends State<_ProfileTab> {
     try {
       final profile = await Supabase.instance.client
           .from('profiles')
-          .select('username,display_name')
+          .select('username,display_name,status_text')
           .eq('id', user.id)
           .maybeSingle();
       if (!mounted || profile == null) return;
@@ -1063,6 +1064,8 @@ class _ProfileTabState extends State<_ProfileTab> {
         final name = profile['display_name'];
         if (username is String && username.isNotEmpty) _username = '@' + username;
         if (name is String && name.isNotEmpty) _displayName = name;
+        final status = profile['status_text'];
+        if (status is String) _statusText = status;
         else if (user.userMetadata?['display_name'] is String) {
           _displayName = user.userMetadata!['display_name'] as String;
         }
@@ -1130,6 +1133,41 @@ class _ProfileTabState extends State<_ProfileTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Не удалось изменить имя: $error')),
       );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _editStatus() async {
+    final controller = TextEditingController(text: _statusText);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        title: const Text('Мой статус'),
+        content: TextField(
+          controller: controller, autofocus: true, maxLength: 80,
+          decoration: const InputDecoration(hintText: 'Например: На связи 💜'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Сохранить')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) { controller.dispose(); return; }
+    final status = controller.text.trim();
+    controller.dispose();
+    setState(() => _saving = true);
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) throw Exception('Сессия завершена.');
+      await Supabase.instance.client.from('profiles').update({'status_text': status}).eq('id', user.id);
+      if (!mounted) return;
+      setState(() => _statusText = status);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Статус обновлён.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось сохранить статус: $error')));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1232,6 +1270,26 @@ class _ProfileTabState extends State<_ProfileTab> {
             const SizedBox(height: 4),
             Text(_username,
               style: const TextStyle(color: Color(0xFFC7A6FF), fontSize: 16)),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: discYouSurface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: discYouPurple.withOpacity(0.28)),
+              ),
+              child: Row(children: [
+                const Icon(Icons.brightness_1_rounded, size: 9, color: discYouPink),
+                const SizedBox(width: 9),
+                Expanded(child: Text(_statusText.isEmpty ? 'Добавь свой статус' : _statusText,
+                  style: TextStyle(color: _statusText.isEmpty ? Colors.white54 : Colors.white))),
+                IconButton(
+                  tooltip: 'Изменить статус',
+                  onPressed: _saving ? null : _editStatus,
+                  icon: const Icon(Icons.edit_rounded, color: discYouPurple, size: 19),
+                ),
+              ]),
+            ),
             const SizedBox(height: 18),
             OutlinedButton.icon(
               onPressed: _saving ? null : _editDisplayName,
