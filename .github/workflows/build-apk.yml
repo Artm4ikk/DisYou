@@ -23,10 +23,10 @@ jobs:
       - name: Download DiscYou app artwork
         run: |
           mkdir -p assets
-          python3 -m pip install --break-system-packages pillow
+          sudo apt-get update && sudo apt-get install -y python3-pil
           if ! curl --retry 2 --retry-delay 2 --connect-timeout 15 --max-time 45 --fail --location --silent --show-error "https://i.ibb.co/VWSW8447/IMG-20261216-191413-414.jpg" --output assets/discyou_icon.jpg || ! test -s assets/discyou_icon.jpg; then
             echo "Artwork host unavailable; generating a branded fallback icon so the APK build can continue."
-            python3 - <<'PY'
+            /usr/bin/python3 - <<'PY'
           from PIL import Image, ImageDraw, ImageFont
           image = Image.new("RGB", (512, 512), "#0B0814")
           draw = ImageDraw.Draw(image)
@@ -42,7 +42,7 @@ jobs:
           fi
           test -s assets/discyou_icon.jpg
           # Remove the black outer border while keeping the original artwork intact.
-          python3 - <<'PY'
+          /usr/bin/python3 - <<'PY'
           from PIL import Image, ImageChops
           image = Image.open("assets/discyou_icon.jpg").convert("RGB")
           background = Image.new("RGB", image.size, (0, 0, 0))
@@ -68,7 +68,7 @@ jobs:
 
       - name: Set Android app display name
         run: |
-          python3 - <<'PY'
+          /usr/bin/python3 - <<'PY'
           from pathlib import Path
           import re
           path = Path("android/app/src/main/AndroidManifest.xml")
@@ -82,7 +82,7 @@ jobs:
 
       - name: Configure Firebase Android plugin
         run: |
-          python3 - <<'PY'
+          /usr/bin/python3 - <<'PY'
           from pathlib import Path
           settings = Path("android/settings.gradle.kts")
           app = Path("android/app/build.gradle.kts")
@@ -104,7 +104,7 @@ jobs:
 
       - name: Ensure Android internet permission
         run: |
-          python3 - <<'PY'
+          /usr/bin/python3 - <<'PY'
           from pathlib import Path
           path = Path("android/app/src/main/AndroidManifest.xml")
           manifest = path.read_text()
@@ -123,7 +123,7 @@ jobs:
 
       - name: Configure Android call foreground service
         run: |
-          python3 - <<'PY'
+          /usr/bin/python3 - <<'PY'
           from pathlib import Path
           import re
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
