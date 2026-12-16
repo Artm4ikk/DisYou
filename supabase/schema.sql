@@ -6,6 +6,8 @@
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   username text not null,
+  display_name text,
+  avatar_url text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint profiles_username_format
@@ -35,10 +37,11 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into public.profiles (id, username)
+  insert into public.profiles (id, username, display_name)
   values (
     new.id,
-    lower(coalesce(new.raw_user_meta_data ->> 'username', 'user_' || substr(new.id::text, 1, 8)))
+    lower(coalesce(new.raw_user_meta_data ->> 'username', 'user_' || substr(new.id::text, 1, 8))),
+    nullif(new.raw_user_meta_data ->> 'display_name', '')
   );
   return new;
 end;
@@ -74,4 +77,4 @@ revoke all on function public.set_updated_at() from anon;
 
 grant select on public.profiles to authenticated;
 revoke update on public.profiles from authenticated;
-grant update (username) on public.profiles to authenticated;
+grant update (username, display_name, avatar_url) on public.profiles to authenticated;
