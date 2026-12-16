@@ -2196,6 +2196,25 @@ class DiscYouCallScreen extends StatefulWidget {
 class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
   bool _muted = false;
   bool _ending = false;
+  Timer? _outgoingRingTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.room.remoteParticipants.isEmpty) {
+      SystemSound.play(SystemSoundType.alert);
+      _outgoingRingTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+        if (widget.room.remoteParticipants.isNotEmpty) {
+          _outgoingRingTimer?.cancel();
+          _outgoingRingTimer = null;
+        } else {
+          SystemSound.play(SystemSoundType.alert);
+        }
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
   Future<void> _toggleMute() async {
     final next = !_muted;
     await widget.room.localParticipant?.setMicrophoneEnabled(!next);
@@ -2203,13 +2222,14 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
   }
   Future<void> _endCall() async {
     if (_ending) return;
+    _outgoingRingTimer?.cancel();
     setState(() => _ending = true);
     try { await Supabase.instance.client.from('call_signals').update({'status': 'ended', 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', widget.callId); } catch (_) {}
     await widget.room.disconnect();
     if (mounted) Navigator.of(context).pop();
   }
   @override
-  void dispose() { widget.room.disconnect(); super.dispose(); }
+  void dispose() { _outgoingRingTimer?.cancel(); widget.room.disconnect(); super.dispose(); }
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: discYouBackground,
