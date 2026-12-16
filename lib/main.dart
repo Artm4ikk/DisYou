@@ -2056,6 +2056,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   bool _calling = false;
   bool _sendingImage = false;
   bool _speakerOn = false;
+  bool _initialMessageSnapshotLoaded = false;
+  String? _lastObservedMessageId;
   final ImagePicker _imagePicker = ImagePicker();
   late final Stream<List<Map<String, dynamic>>> _messageStream;
 
@@ -2199,6 +2201,22 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               }
               if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
               final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(a['created_at'] as String).compareTo(DateTime.parse(b['created_at'] as String)));
+              if (messages.isNotEmpty) {
+                final latest = messages.last;
+                final latestId = latest['id'] as String?;
+                final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+                if (!_initialMessageSnapshotLoaded) {
+                  _initialMessageSnapshotLoaded = true;
+                  _lastObservedMessageId = latestId;
+                } else if (latestId != null &&
+                    latestId != _lastObservedMessageId &&
+                    latest['sender_id'] != currentUserId) {
+                  _lastObservedMessageId = latestId;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) SystemSound.play(SystemSoundType.click);
+                  });
+                }
+              }
               if (messages.isEmpty) {
                 return const Center(child: Text('Начни переписку с первым сообщением.'));
               }
