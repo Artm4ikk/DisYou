@@ -1779,7 +1779,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                   child: Text('Ошибка загрузки сообщений: ${snapshot.error}'));
                 if (!snapshot.hasData) return const Center(
                   child: CircularProgressIndicator());
-                final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(a['created_at'] as String).compareTo(DateTime.parse(b['created_at'] as String)));
+                final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(b['created_at'] as String).compareTo(DateTime.parse(a['created_at'] as String)));
                 if (messages.isEmpty) return const Center(
                   child: Text('Пока нет сообщений. Начни разговор!'));
                 return ListView.builder(
@@ -2441,7 +2441,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
               final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(a['created_at'] as String).compareTo(DateTime.parse(b['created_at'] as String)));
               if (messages.isNotEmpty) {
-                final latest = messages.last;
+                final latest = messages.first;
                 final latestId = latest['id'] as String?;
                 final currentUserId = Supabase.instance.client.auth.currentUser?.id;
                 if (!_initialMessageSnapshotLoaded) {
@@ -2460,34 +2460,56 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 return const Center(child: Text('Начни переписку с первым сообщением.'));
               }
               return ListView.builder(
-                reverse: false,
+                reverse: true,
                 padding: const EdgeInsets.all(16),
                 itemCount: messages.length,
                 itemBuilder: (context, index) {
                   final message = messages[index];
                   final mine = message['sender_id'] == Supabase.instance.client.auth.currentUser?.id;
+                  final createdAt = DateTime.parse(message['created_at'] as String).toLocal();
+                  final timeLabel = '${createdAt.hour.toString().padLeft(2, '0')}:${createdAt.minute.toString().padLeft(2, '0')}';
                   return Align(
                     alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                    child: Container(
-                      constraints: const BoxConstraints(maxWidth: 320),
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        gradient: mine ? const LinearGradient(
-                          begin: Alignment.topLeft, end: Alignment.bottomRight,
-                          colors: [Color(0xFF713BC0), Color(0xFF39205F)],
-                        ) : null,
-                        color: mine ? null : discYouSurface,
-                        borderRadius: BorderRadius.only(
-                          topLeft: const Radius.circular(18),
-                          topRight: const Radius.circular(18),
-                          bottomLeft: Radius.circular(mine ? 18 : 5),
-                          bottomRight: Radius.circular(mine ? 5 : 18),
+                    child: GestureDetector(
+                      onLongPress: () async {
+                        final content = message['content'] as String;
+                        if (content.startsWith('photo:')) return;
+                        await Clipboard.setData(ClipboardData(text: content));
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Сообщение скопировано')),
+                          );
+                        }
+                      },
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 320),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          gradient: mine ? const LinearGradient(
+                            begin: Alignment.topLeft, end: Alignment.bottomRight,
+                            colors: [Color(0xFF713BC0), Color(0xFF39205F)],
+                          ) : null,
+                          color: mine ? null : discYouSurface,
+                          borderRadius: BorderRadius.only(
+                            topLeft: const Radius.circular(18),
+                            topRight: const Radius.circular(18),
+                            bottomLeft: Radius.circular(mine ? 18 : 5),
+                            bottomRight: Radius.circular(mine ? 5 : 18),
+                          ),
+                          border: Border.all(color: mine ? discYouPurple.withOpacity(0.22) : Colors.white.withOpacity(0.045)),
+                          boxShadow: mine ? [BoxShadow(color: discYouPurple.withOpacity(0.10), blurRadius: 14, offset: const Offset(0, 5))] : null,
                         ),
-                        border: Border.all(color: mine ? discYouPurple.withOpacity(0.22) : Colors.white.withOpacity(0.045)),
-                        boxShadow: mine ? [BoxShadow(color: discYouPurple.withOpacity(0.10), blurRadius: 14, offset: const Offset(0, 5))] : null,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _DirectMessageContent(content: message['content'] as String),
+                            const SizedBox(height: 4),
+                            Text(timeLabel, style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                          ],
+                        ),
                       ),
-                      child: _DirectMessageContent(content: message['content'] as String),
                     ),
                   );
                 },
