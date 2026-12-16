@@ -129,7 +129,8 @@ using (
 
 drop function if exists public.is_community_member(uuid);
 
-create or replace function public.create_community(p_name text, p_description text default '')
+
+create or replace function private.create_community_internal(p_name text, p_description text)
 returns uuid
 language plpgsql
 security definer
@@ -140,38 +141,28 @@ declare
   clean_name text;
   clean_description text;
 begin
-  if auth.uid() is null then
-    raise exception 'Authentication required';
-  end if;
-
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
   clean_name := trim(coalesce(p_name, ''));
   clean_description := trim(coalesce(p_description, ''));
-
   if char_length(clean_name) not between 2 and 64 then
     raise exception 'Community name must be 2 to 64 characters';
   end if;
   if char_length(clean_description) > 500 then
     raise exception 'Community description must be at most 500 characters';
   end if;
-
   insert into public.communities(name, description, owner_id)
   values (clean_name, clean_description, auth.uid())
   returning id into new_community_id;
-
   insert into public.community_members(community_id, user_id, role)
   values (new_community_id, auth.uid(), 'owner');
-
   insert into public.channels(community_id, name, description, created_by)
   values (new_community_id, 'general', 'Главный канал сообщества', auth.uid());
-
   return new_community_id;
 end;
 $$;
 
-create or replace function public.create_channel(
-  p_community_id uuid,
-  p_name text,
-  p_description text default ''
+create or replace function private.create_channel_internal(
+  p_community_id uuid, p_name text, p_description text
 )
 returns uuid
 language plpgsql
@@ -183,16 +174,10 @@ declare
   clean_name text;
   clean_description text;
 begin
-  if auth.uid() is null then
-    raise exception 'Authentication required';
-  end if;
-  if p_community_id is null then
-    raise exception 'Community is required';
-  end if;
-
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if p_community_id is null then raise exception 'Community is required'; end if;
   clean_name := lower(trim(coalesce(p_name, '')));
   clean_description := trim(coalesce(p_description, ''));
-
   if char_length(clean_name) not between 2 and 40
      or clean_name !~ '^[a-z0-9-]+$' then
     raise exception 'Channel name must be 2 to 40 characters using letters, numbers or hyphens';
@@ -200,23 +185,44 @@ begin
   if char_length(clean_description) > 300 then
     raise exception 'Channel description must be at most 300 characters';
   end if;
-
   if not exists (
-    select 1
-    from public.community_members m
+    select 1 from public.community_members m
     where m.community_id = p_community_id
       and m.user_id = auth.uid()
       and m.role in ('owner', 'moderator')
   ) then
     raise exception 'Only community moderators can create channels';
   end if;
-
   insert into public.channels(community_id, name, description, created_by)
   values (p_community_id, clean_name, clean_description, auth.uid())
   returning id into new_channel_id;
-
   return new_channel_id;
 end;
+$$;
+
+revoke all on function private.create_community_internal(text, text) from public, anon;
+revoke all on function private.create_channel_internal(uuid, text, text) from public, anon;
+grant execute on function private.create_community_internal(text, text) to authenticated;
+grant execute on function private.create_channel_internal(uuid, text, text) to authenticated;
+
+create or replace function public.create_community(p_name text, p_description text default '')
+returns uuid
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.create_community_internal(p_name, p_description);
+$$;
+
+create or replace function public.create_channel(
+  p_community_id uuid, p_name text, p_description text default ''
+)
+returns uuid
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.create_channel_internal(p_community_id, p_name, p_description);
 $$;
 
 revoke all on function public.create_community(text, text) from public;
