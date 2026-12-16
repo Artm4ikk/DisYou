@@ -461,7 +461,20 @@ class _BrandMark extends StatelessWidget {
           ),
         ],
       ),
-      child: const Icon(Icons.sports_esports_rounded, size: 42, color: Colors.white),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(25),
+        child: Image.asset(
+          'assets/discyou_icon.jpg',
+          width: 78,
+          height: 78,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const Icon(
+            Icons.chat_bubble_rounded,
+            size: 42,
+            color: Colors.white,
+          ),
+        ),
+      ),
     );
   }
 }
