@@ -20,6 +20,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Download DiscYou app artwork
+        run: |
+          mkdir -p assets
+          curl --fail --location --silent --show-error "https://i.ibb.co/VWSW8447/IMG-20261216-191413-414.jpg" --output assets/discyou_icon.jpg
+          test -s assets/discyou_icon.jpg
+
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -28,6 +35,20 @@ jobs:
 
       - name: Generate Android platform files
         run: flutter create --platforms=android --org com.discyou .
+
+      - name: Set Android app display name
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          manifest = path.read_text()
+          manifest, count = re.subn(r'<application\\b([^>]*)>', lambda m: '<application' + re.sub(r'\\s+android:label="[^"]*"', '', m.group(1)) + ' android:label="DiscYou">', manifest, count=1)
+          if count != 1:
+              raise SystemExit("Could not set Android application label")
+          path.write_text(manifest)
+          print("Android launcher label set to DiscYou.")
+          PY
 
       - name: Configure Firebase Android plugin
         run: |
@@ -224,6 +245,9 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Generate Android launcher icons
+        run: dart run flutter_launcher_icons
 
       - name: Analyze
         run: flutter analyze --no-fatal-infos
