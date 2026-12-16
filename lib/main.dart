@@ -11,6 +11,17 @@ import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 const MethodChannel _callServiceChannel = MethodChannel('com.discyou/call_service');
+String? _activeDirectConversationId;
+
+Future<void> _requestAndroidNotifications() async {
+  try { await _callServiceChannel.invokeMethod('requestNotifications'); }
+  catch (error) { debugPrint('Notification permission request failed: $error'); }
+}
+
+Future<void> _showAndroidNotification(String method, Map<String, String> details) async {
+  try { await _callServiceChannel.invokeMethod(method, details); }
+  catch (error) { debugPrint('Notification display failed: $error'); }
+}
 
 Future<void> _startCallForegroundService(String otherName) async {
   try { await _callServiceChannel.invokeMethod('start', {'name': otherName}); }
@@ -189,6 +200,33 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
   void initState() {
     super.initState();
     _listenForCalls();
+    _listenForDirectMessages();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _requestAndroidNotifications());
+  }
+
+  RealtimeChannel? _directMessageChannel;
+
+  void _listenForDirectMessages() {
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return;
+    _directMessageChannel = db.channel('discyou-direct-messages-$userId')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.insert,
+        schema: 'public',
+        table: 'direct_messages',
+        callback: (payload) {
+          final message = payload.newRecord;
+          if (message['sender_id'] == userId) return;
+          if (message['conversation_id'] == _activeDirectConversationId) return;
+          final content = message['content'] as String? ?? 'Новое сообщение';
+          SystemSound.play(SystemSoundType.click);
+          _showAndroidNotification('messageNotification', {
+            'body': content.startsWith('photo:') ? 'Вам отправили фотографию' : content,
+          });
+        },
+      )
+      .subscribe();
   }
 
   void _listenForCalls() {
@@ -231,6 +269,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
 
     _ringTimer?.cancel();
     SystemSound.play(SystemSoundType.alert);
+    _showAndroidNotification('incomingCallNotification', {'body': callerName});
     _ringTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       SystemSound.play(SystemSoundType.alert);
     });
@@ -330,6 +369,9 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
   void dispose() {
     _ringTimer?.cancel();
     _subscription?.cancel();
+    if (_directMessageChannel != null) {
+      Supabase.instance.client.removeChannel(_directMessageChannel!);
+    }
     super.dispose();
   }
 
@@ -2064,6 +2106,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   @override
   void initState() {
     super.initState();
+    _activeDirectConversationId = widget.conversationId;
     _messageStream = Supabase.instance.client.from('direct_messages')
         .stream(primaryKey: ['id'])
         .eq('conversation_id', widget.conversationId)
@@ -2072,6 +2115,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
 
   @override
   void dispose() {
+    if (_activeDirectConversationId == widget.conversationId) {
+      _activeDirectConversationId = null;
+    }
     _messageController.dispose();
     super.dispose();
   }
