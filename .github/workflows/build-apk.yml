@@ -27,15 +27,17 @@ jobs:
           from pathlib import Path
           path = Path("android/app/src/main/AndroidManifest.xml")
           manifest = path.read_text()
-          permission = 'android.permission.INTERNET'
-          if permission not in manifest:
-              end = manifest.find('>')
-              if end == -1 or '<manifest' not in manifest[:end + 1]:
-                  raise SystemExit('Invalid AndroidManifest.xml')
-              manifest = manifest[:end + 1] + '\n    <uses-permission android:name="android.permission.INTERNET" />' + manifest[end + 1:]
-              path.write_text(manifest)
-          assert permission in path.read_text()
-          print("Android INTERNET permission is present.")
+          permissions = ['android.permission.INTERNET', 'android.permission.RECORD_AUDIO']
+          for permission in permissions:
+              if permission not in manifest:
+                  end = manifest.find('>')
+                  if end == -1 or '<manifest' not in manifest[:end + 1]:
+                      raise SystemExit('Invalid AndroidManifest.xml')
+                  manifest = manifest[:end + 1] + f'\\n    <uses-permission android:name="{permission}" />' + manifest[end + 1:]
+          path.write_text(manifest)
+          for permission in permissions:
+              assert permission in path.read_text()
+          print("Android internet and microphone permissions are present.")
           PY
 
       - name: Install dependencies
