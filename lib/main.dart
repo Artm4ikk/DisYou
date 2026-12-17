@@ -3003,7 +3003,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     if (content.startsWith('photo:')) return;
     setState(() {
       _replyToId = null;
-      _replyPreview = null;
+      _replyPreview = content;
       _editingMessageId = message['id'] as String;
       _messageController.text = content;
     });
