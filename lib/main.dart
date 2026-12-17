@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -3721,39 +3722,194 @@ class _DirectMessageContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!content.startsWith('photo:')) return Text(content);
-    final path = content.substring(6);
-    return FutureBuilder<String>(
-      future: Supabase.instance.client.storage
-          .from('direct-chat-images')
-          .createSignedUrl(path, 60 * 60 * 24 * 7),
+    if (content.startsWith('photo:')) {
+      final path = content.substring(6);
+      return FutureBuilder<String>(
+        future: Supabase.instance.client.storage
+            .from('direct-chat-images')
+            .createSignedUrl(path, 60 * 60 * 24 * 7),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Text('Не удалось загрузить фотографию',
+                style: TextStyle(color: Colors.white70));
+          }
+          if (!snapshot.hasData) {
+            return const SizedBox(
+              width: 220, height: 150,
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.network(
+              snapshot.data!, width: 240, height: 240, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox(
+                width: 220, height: 120,
+                child: Center(child: Text('Фото временно недоступно')),
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    if (content.startsWith('video:') || content.startsWith('file:')) {
+      final isVideo = content.startsWith('video:');
+      final parts = content.substring(isVideo ? 6 : 5).split('|');
+      final path = parts.first;
+      final fileName = parts.length > 1 ? parts[1] : (isVideo ? 'Видео' : 'Файл');
+      return FutureBuilder<String>(
+        future: Supabase.instance.client.storage
+            .from('direct-chat-media')
+            .createSignedUrl(path, 60 * 60 * 24 * 7),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Text('Не удалось загрузить ${isVideo ? 'видео' : 'файл'}',
+                style: const TextStyle(color: Colors.white70));
+          }
+          if (!snapshot.hasData) {
+            return const SizedBox(
+              width: 220, height: 90,
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          if (isVideo) return _DirectVideoPlayer(url: snapshot.data!);
+          return _DirectFileAttachment(url: snapshot.data!, fileName: fileName);
+        },
+      );
+    }
+    return Text(content);
+  }
+}
+
+class _DirectVideoPlayer extends StatefulWidget {
+  const _DirectVideoPlayer({required this.url});
+  final String url;
+
+  @override
+  State<_DirectVideoPlayer> createState() => _DirectVideoPlayerState();
+}
+
+class _DirectVideoPlayerState extends State<_DirectVideoPlayer> {
+  late final VideoPlayerController _controller;
+  late final Future<void> _initialize;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    _initialize = _controller.initialize();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: _initialize,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Text('Не удалось загрузить фотографию',
+          return const Text('Не удалось воспроизвести видео',
               style: TextStyle(color: Colors.white70));
         }
-        if (!snapshot.hasData) {
+        if (!snapshot.hasData && !_controller.value.isInitialized) {
           return const SizedBox(
-            width: 220,
-            height: 150,
+            width: 240, height: 150,
             child: Center(child: CircularProgressIndicator()),
           );
         }
+        if (!_controller.value.isInitialized) {
+          return const Text('Видео временно недоступно');
+        }
         return ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: Image.network(
-            snapshot.data!,
-            width: 240,
-            height: 240,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const SizedBox(
-              width: 220,
-              height: 120,
-              child: Center(child: Text('Фото временно недоступно')),
+          child: GestureDetector(
+            onTap: () {
+              setState(() {
+                if (_controller.value.isPlaying) {
+                  _controller.pause();
+                } else {
+                  _controller.play();
+                }
+              });
+            },
+            child: AspectRatio(
+              aspectRatio: _controller.value.aspectRatio,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  VideoPlayer(_controller),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.45),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Icon(
+                        _controller.value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                        color: Colors.white, size: 32,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _DirectFileAttachment extends StatelessWidget {
+  const _DirectFileAttachment({required this.url, required this.fileName});
+  final String url;
+  final String fileName;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () async {
+        final opened = await launchUrl(
+          Uri.parse(url), mode: LaunchMode.externalApplication,
+        );
+        if (!opened && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Не удалось открыть файл на устройстве.')),
+          );
+        }
+      },
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 250),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.black.withOpacity(0.18),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.insert_drive_file_rounded, color: discYouPink, size: 28),
+          const SizedBox(width: 10),
+          Flexible(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(fileName, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 3),
+              const Text('Нажми, чтобы открыть', style: TextStyle(
+                color: Colors.white54, fontSize: 10,
+              )),
+            ],
+          )),
+        ]),
+      ),
     );
   }
 }
