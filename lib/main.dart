@@ -2902,6 +2902,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
       await Navigator.push(context, MaterialPageRoute(
         builder: (_) => DirectChatScreen(
           conversationId: conversation!['id'] as String,
+          otherUserId: friendId,
           otherName: (person['display_name'] as String?)?.isNotEmpty == true
               ? person['display_name'] as String
               : '@' + ((person['username'] as String?) ?? 'user'),
@@ -3086,10 +3087,12 @@ class DirectChatScreen extends StatefulWidget {
   const DirectChatScreen({
     super.key,
     required this.conversationId,
+    required this.otherUserId,
     required this.otherName,
   });
 
   final String conversationId;
+  final String otherUserId;
   final String otherName;
 
   @override
@@ -3114,6 +3117,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   int _voiceSeconds = 0;
   late final Stream<List<Map<String, dynamic>>> _messageStream;
   late final Stream<List<Map<String, dynamic>>> _reactionStream;
+  late final Stream<List<Map<String, dynamic>>> _typingStream;
+  late final Stream<List<Map<String, dynamic>>> _otherPresenceStream;
+  Timer? _typingClearTimer;
+  DateTime? _lastTypingSentAt;
 
   @override
   void initState() {
@@ -3126,6 +3133,12 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     _reactionStream = Supabase.instance.client.from('message_reactions')
         .stream(primaryKey: ['id'])
         .order('created_at');
+    _typingStream = Supabase.instance.client.from('typing_indicators')
+        .stream(primaryKey: ['conversation_id', 'user_id'])
+        .eq('conversation_id', widget.conversationId);
+    _otherPresenceStream = Supabase.instance.client.from('user_presence')
+        .stream(primaryKey: ['user_id'])
+        .eq('user_id', widget.otherUserId);
   }
 
   @override
@@ -3134,9 +3147,58 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       _activeDirectConversationId = null;
     }
     _messageController.dispose();
+    _typingClearTimer?.cancel();
+    unawaited(_clearTyping());
     _voiceTimer?.cancel();
     unawaited(_voiceRecorder.dispose());
     super.dispose();
+  }
+
+  void _onTypingChanged(String value) {
+    if (value.trim().isEmpty) {
+      _clearTyping();
+      return;
+    }
+    _typingClearTimer?.cancel();
+    final now = DateTime.now();
+    if (_lastTypingSentAt == null ||
+        now.difference(_lastTypingSentAt!) >= const Duration(seconds: 1)) {
+      _lastTypingSentAt = now;
+      _publishTyping();
+    }
+    _typingClearTimer = Timer(const Duration(seconds: 3), _clearTyping);
+  }
+
+  Future<void> _publishTyping() async {
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      await db.from('typing_indicators').upsert({
+        'conversation_id': widget.conversationId,
+        'user_id': userId,
+        'last_typed_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'conversation_id,user_id');
+    } catch (error) {
+      debugPrint('Typing status update failed: $error');
+    }
+  }
+
+  Future<void> _clearTyping() async {
+    _typingClearTimer?.cancel();
+    _typingClearTimer = null;
+    _lastTypingSentAt = null;
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      await db.from('typing_indicators')
+          .delete()
+          .eq('conversation_id', widget.conversationId)
+          .eq('user_id', userId);
+    } catch (error) {
+      debugPrint('Typing status cleanup failed: $error');
+    }
   }
 
   Future<void> _startAudioCall() async {
@@ -3460,6 +3522,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         await _sendPushNotification({'type': 'message', 'message_id': inserted['id']});
       }
       _messageController.clear();
+      await _clearTyping();
       if (mounted) setState(() {
         _editingMessageId = null;
         _replyToId = null;
@@ -3481,6 +3544,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     setState(() {
       _editingMessageId = null;
       _replyToId = message['id'] as String;
+      _clearTyping();
       _replyPreview = content.startsWith('photo:')
           ? 'Фотография'
           : content.startsWith('video:')
@@ -3501,6 +3565,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     if (content.startsWith('photo:') || content.startsWith('video:') || content.startsWith('audio:') || content.startsWith('file:')) return;
     setState(() {
       _replyToId = null;
+      _clearTyping();
       _replyPreview = content;
       _editingMessageId = message['id'] as String;
       _messageController.text = content;
@@ -3809,7 +3874,38 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             children: [
               Text(widget.otherName, maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-              const Text('Личный чат', style: TextStyle(fontSize: 11, color: Colors.white54)),
+              StreamBuilder<List<Map<String, dynamic>>>(
+                 stream: _typingStream,
+                 builder: (context, typingSnapshot) {
+                   final rows = typingSnapshot.data ?? [];
+                   final now = DateTime.now().toUtc();
+                   final otherTyping = rows.any((row) {
+                     if (row['user_id'] != widget.otherUserId) return false;
+                     final value = row['last_typed_at'] as String?;
+                     if (value == null) return false;
+                     return now.difference(DateTime.parse(value).toUtc()) < const Duration(seconds: 5);
+                   });
+                   if (otherTyping) {
+                     return const Text('печатает…', style: TextStyle(fontSize: 11, color: discYouPink));
+                   }
+                   return StreamBuilder<List<Map<String, dynamic>>>(
+                     stream: _otherPresenceStream,
+                     builder: (context, presenceSnapshot) {
+                       final presenceRows = presenceSnapshot.data ?? [];
+                       final lastSeen = presenceRows.isEmpty ? null : presenceRows.first['last_seen_at'] as String?;
+                       final online = lastSeen != null &&
+                           now.difference(DateTime.parse(lastSeen).toUtc()) < const Duration(minutes: 2);
+                       return Text(
+                         online ? 'В сети' : 'Не в сети',
+                         style: TextStyle(
+                           fontSize: 11,
+                           color: online ? const Color(0xFF35D07F) : Colors.white54,
+                         ),
+                       );
+                     },
+                   );
+                 },
+               ),
             ],
           )),
         ]),
@@ -4032,6 +4128,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 maxLength: 4000,
                 readOnly: _recordingVoice,
                 decoration: const InputDecoration(hintText: 'Написать сообщение…', counterText: ''),
+                onChanged: _onTypingChanged,
                 onSubmitted: (_) => _sendMessage(),
               )),
               const SizedBox(width: 8),
