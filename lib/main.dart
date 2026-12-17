@@ -1648,6 +1648,59 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     }).toList();
   }
 
+  Future<void> _createInvite() async {
+    try {
+      final token = await Supabase.instance.client.rpc(
+        'create_community_invite',
+        params: {'p_community_id': widget.communityId},
+      );
+      if (!mounted) return;
+      final code = token.toString();
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: discYouSurface,
+          title: const Text('Приглашение в сообщество'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Передай этот код другу. Он сможет вступить в сообщество. Код действует 7 дней.'),
+              const SizedBox(height: 14),
+              SelectableText(
+                code,
+                style: const TextStyle(color: Color(0xFFD8BFFF), fontWeight: FontWeight.bold, letterSpacing: 1.1),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Закрыть'),
+            ),
+            FilledButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: code));
+                if (!mounted) return;
+                Navigator.pop(dialogContext);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Код приглашения скопирован.')),
+                );
+              },
+              icon: const Icon(Icons.copy_rounded),
+              label: const Text('Копировать'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось создать приглашение: $error')),
+      );
+    }
+  }
+
   Future<void> _removeMember(String userId, String displayName) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1833,6 +1886,11 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
       appBar: AppBar(
         title: Text(widget.communityName),
         actions: [
+          IconButton(
+            tooltip: 'Создать приглашение',
+            onPressed: _createInvite,
+            icon: const Icon(Icons.link_rounded),
+          ),
           IconButton(
             tooltip: 'Добавить участника',
             onPressed: _showAddMemberDialog,
@@ -3249,6 +3307,56 @@ class _ExploreCommunitiesTabState extends State<_ExploreCommunitiesTab> {
     await _communities;
   }
 
+  Future<void> _joinByInvite() async {
+    final controller = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        title: const Text('Ввести код приглашения'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          autocorrect: false,
+          textCapitalization: TextCapitalization.none,
+          decoration: const InputDecoration(hintText: 'Вставь код приглашения'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Вступить')),
+        ],
+      ),
+    );
+    final code = controller.text.trim();
+    controller.dispose();
+    if (confirmed != true || !mounted) return;
+    if (code.length < 16 || code.length > 64) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Проверь код приглашения.')),
+      );
+      return;
+    }
+    setState(() => _joining = true);
+    try {
+      await Supabase.instance.client.rpc(
+        'join_community_by_invite',
+        params: {'p_token': code},
+      );
+      if (!mounted) return;
+      setState(() => _communities = _loadCommunities());
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ты вступил в сообщество по приглашению!')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось вступить: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _joining = false);
+    }
+  }
+
   Future<void> _join(Map<String, dynamic> community) async {
     if (_joining) return;
     final userId = Supabase.instance.client.auth.currentUser?.id;
@@ -3298,7 +3406,13 @@ class _ExploreCommunitiesTabState extends State<_ExploreCommunitiesTab> {
           const SizedBox(height: 8),
           const Text('Находи серверы по интересам, вступай и общайся в каналах.',
             style: TextStyle(color: Colors.white60)),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _joining ? null : _joinByInvite,
+            icon: const Icon(Icons.key_rounded),
+            label: const Text('Ввести код приглашения'),
+          ),
+          const SizedBox(height: 12),
           Row(children: [
             Expanded(child: TextField(
               controller: _searchController,
