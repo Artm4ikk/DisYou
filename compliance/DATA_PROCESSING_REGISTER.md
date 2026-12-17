@@ -14,13 +14,13 @@
 - Data: username, display name, avatar URL, status text, profile timestamps, friend requests, friendships, community/channel memberships and invitations.
 - Purpose: profile display, discovery, communication and access control.
 - Systems: Supabase PostgreSQL and Storage. The avatar bucket `profile-avatars` is currently public; confirm whether public read is intentional and disclose public visibility clearly.
-- Open items: confirm whether username/display name are public by default; define profile deletion and avatar cache invalidation.
+- Open items: confirm whether username/display name are public by default; define profile deletion and avatar cache invalidation. The avatar bucket is configured public, so URLs can be fetched outside the app; decide whether to make it private or explicitly disclose public visibility.
 
 ### Messages and user content
 - Data: message text, conversation/channel identifiers, sender identifiers, timestamps, edit/reply metadata, reactions, attachment paths and metadata; images, voice recordings, video and files.
 - Purpose: delivery, storage, display, moderation and user-requested cloud storage.
 - Systems: Supabase PostgreSQL and Storage buckets `direct-chat-images`, `direct-chat-media`, `channel-media`, `community-emojis`, `user-cloud`.
-- Open items: establish retention and deletion for each bucket; confirm private access policies; resolve audio MIME allow-list mismatch; define handling of content in a conversation after one participant deletes an account.
+- Open items: establish retention and deletion for each bucket; confirm private access policies; resolve audio MIME allow-list mismatch; define handling of content in a conversation after one participant deletes an account. No end-to-end encryption implementation was identified in the reviewed Flutter dependencies/source; do not claim message or call E2EE.
 
 ### Presence and typing
 - Data: user ID, last-seen timestamp, conversation/channel IDs, last-typed timestamp.
