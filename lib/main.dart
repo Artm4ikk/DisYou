@@ -45,8 +45,10 @@ Future<void> _showAndroidNotification(String method, Map<String, String> details
   catch (error) { debugPrint('Notification display failed: $error'); }
 }
 
-Future<void> _startCallForegroundService(String otherName) async {
-  try { await _callServiceChannel.invokeMethod('start', {'name': otherName}); }
+Future<void> _startCallForegroundService(String otherName, {bool video = false}) async {
+  try {
+    await _callServiceChannel.invokeMethod('start', {'name': otherName, 'video': video});
+  }
   catch (error) { debugPrint('Could not start call foreground service: $error'); }
 }
 
@@ -472,7 +474,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
       );
       await room.localParticipant?.setMicrophoneEnabled(true);
       if (isVideo) await room.localParticipant?.setCameraEnabled(true);
-      await _startCallForegroundService(callerName);
+      await _startCallForegroundService(callerName, video: isVideo);
       if (!mounted) {
         await room.disconnect();
         return;
@@ -3376,7 +3378,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       await room.connect(data['server_url'] as String, data['participant_token'] as String);
       await room.localParticipant?.setMicrophoneEnabled(true);
       if (video) await room.localParticipant?.setCameraEnabled(true);
-      await _startCallForegroundService(widget.otherName);
+      await _startCallForegroundService(widget.otherName, video: video);
       if (!mounted) {
         await room.disconnect();
         return;
