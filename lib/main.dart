@@ -1036,6 +1036,7 @@ class _ProfileTabState extends State<_ProfileTab> {
   late String _username;
   String _displayName = 'Пользователь DiscYou';
   String _statusText = '';
+  String? _avatarUrl;
   bool _saving = false;
 
   @override
@@ -1051,7 +1052,7 @@ class _ProfileTabState extends State<_ProfileTab> {
     try {
       final profile = await Supabase.instance.client
           .from('profiles')
-          .select('username,display_name,status_text')
+          .select('username,display_name,status_text,avatar_url')
           .eq('id', user.id)
           .maybeSingle();
       if (!mounted || profile == null) return;
@@ -1062,12 +1063,60 @@ class _ProfileTabState extends State<_ProfileTab> {
         if (name is String && name.isNotEmpty) _displayName = name;
         final status = profile['status_text'];
         if (status is String) _statusText = status;
-        else if (user.userMetadata?['display_name'] is String) {
+        final avatar = profile['avatar_url'];
+        if (avatar is String && avatar.isNotEmpty) _avatarUrl = avatar;
+        else _avatarUrl = null;
+        if (status is! String && user.userMetadata?['display_name'] is String) {
           _displayName = user.userMetadata!['display_name'] as String;
         }
       });
     } catch (error) {
       debugPrint('Profile load failed: $error');
+    }
+  }
+
+  Future<void> _changeAvatar() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null || _saving) return;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 86,
+        maxWidth: 1200,
+        maxHeight: 1200,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (bytes.length > 5 * 1024 * 1024) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Аватар должен быть меньше 5 МБ.')),
+        );
+        return;
+      }
+      final extension = picked.name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+      final contentType = extension == 'png' ? 'image/png' : 'image/jpeg';
+      final path = '${user.id}/${DateTime.now().microsecondsSinceEpoch}.$extension';
+      setState(() => _saving = true);
+      await Supabase.instance.client.storage.from('profile-avatars').uploadBinary(
+        path,
+        bytes,
+        fileOptions: FileOptions(contentType: contentType, upsert: false),
+      );
+      final url = Supabase.instance.client.storage.from('profile-avatars').getPublicUrl(path);
+      await Supabase.instance.client.from('profiles')
+        .update({'avatar_url': url}).eq('id', user.id);
+      if (!mounted) return;
+      setState(() => _avatarUrl = url);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Аватар обновлён.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось обновить аватар: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -1252,10 +1301,27 @@ class _ProfileTabState extends State<_ProfileTab> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircleAvatar(
-              radius: 42,
-              backgroundColor: Color(0xFF39205F),
-              child: Icon(Icons.person, size: 42, color: Color(0xFFD8BFFF)),
+            Stack(
+              alignment: Alignment.bottomRight,
+              children: [
+                CircleAvatar(
+                  radius: 46,
+                  backgroundColor: const Color(0xFF39205F),
+                  backgroundImage: _avatarUrl == null ? null : NetworkImage(_avatarUrl!),
+                  child: _avatarUrl == null
+                    ? const Icon(Icons.person, size: 46, color: Color(0xFFD8BFFF))
+                    : null,
+                ),
+                Material(
+                  color: discYouPurple,
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    tooltip: 'Изменить аватар',
+                    onPressed: _saving ? null : _changeAvatar,
+                    icon: const Icon(Icons.camera_alt_rounded, size: 18, color: Colors.white),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             const Text('Твой профиль',
