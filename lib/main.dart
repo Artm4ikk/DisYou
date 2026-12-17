@@ -3952,7 +3952,7 @@ class _DirectAudioMessageState extends State<_DirectAudioMessage> {
   Widget build(BuildContext context) {
     final progress = _duration.inMilliseconds == 0
         ? 0.0
-        : (_position.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0);
+        : (_position.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0).toDouble();
     return Container(
       constraints: const BoxConstraints(minWidth: 210, maxWidth: 260),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
