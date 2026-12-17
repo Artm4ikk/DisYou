@@ -2920,13 +2920,50 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
   Widget _personTile(Map<String, dynamic> person, {Widget? trailing, VoidCallback? onTap}) {
     final name = (person['display_name'] as String?)?.trim();
     final username = person['username'] as String? ?? 'user';
+    final userId = person['id'] as String?;
+    final lastSeen = userId == null ? null : _presence[userId];
+    final online = lastSeen != null &&
+        DateTime.now().toUtc().difference(lastSeen) < const Duration(minutes: 2);
     return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: const Color(0xFF39205F),
-        child: Text(username.isNotEmpty ? username[0].toUpperCase() : '?'),
+      leading: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          CircleAvatar(
+            backgroundColor: const Color(0xFF39205F),
+            child: Text(username.isNotEmpty ? username[0].toUpperCase() : '?'),
+          ),
+          if (online)
+            Positioned(
+              right: -1,
+              bottom: -1,
+              child: Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF35D07F),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: discYouBackground, width: 2),
+                ),
+              ),
+            ),
+        ],
       ),
       title: Text(name?.isNotEmpty == true ? name! : '@' + username),
-      subtitle: Text('@' + username, style: const TextStyle(color: Color(0xFFC7A6FF))),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('@' + username, style: const TextStyle(color: Color(0xFFC7A6FF))),
+          if (lastSeen != null)
+            Text(
+              online ? 'В сети' : 'Был(а) недавно',
+              style: TextStyle(
+                color: online ? const Color(0xFF35D07F) : Colors.white38,
+                fontSize: 10,
+              ),
+            ),
+        ],
+      ),
       trailing: trailing,
       onTap: onTap,
     );
