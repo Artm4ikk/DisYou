@@ -131,9 +131,11 @@ jobs:
           permissions = [
               "android.permission.INTERNET",
               "android.permission.RECORD_AUDIO",
+              "android.permission.CAMERA",
               "android.permission.POST_NOTIFICATIONS",
               "android.permission.FOREGROUND_SERVICE",
               "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+              "android.permission.FOREGROUND_SERVICE_CAMERA",
               "android.permission.WAKE_LOCK",
               "android.permission.VIBRATE",
           ]
@@ -145,7 +147,7 @@ jobs:
                   <service
                       android:name=".CallForegroundService"
                       android:exported="false"
-                      android:foregroundServiceType="microphone" />
+                      android:foregroundServiceType="microphone|camera" />
           '''
           if "CallForegroundService" not in manifest:
               manifest = manifest.replace("</application>", service + "\n    </application>")
