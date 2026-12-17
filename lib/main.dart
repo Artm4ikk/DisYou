@@ -1066,7 +1066,8 @@ class _ProfileTabState extends State<_ProfileTab> {
         final avatar = profile['avatar_url'];
         if (avatar is String && avatar.isNotEmpty) _avatarUrl = avatar;
         else _avatarUrl = null;
-        if (status is! String && user.userMetadata?['display_name'] is String) {
+        if ((name is! String || name.isEmpty)
+            && user.userMetadata?['display_name'] is String) {
           _displayName = user.userMetadata!['display_name'] as String;
         }
       });
@@ -1093,8 +1094,11 @@ class _ProfileTabState extends State<_ProfileTab> {
         );
         return;
       }
-      final extension = picked.name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
-      final contentType = extension == 'png' ? 'image/png' : 'image/jpeg';
+      final pickedName = picked.name.toLowerCase();
+      final extension = pickedName.endsWith('.png') ? 'png'
+        : pickedName.endsWith('.webp') ? 'webp' : 'jpg';
+      final contentType = extension == 'png' ? 'image/png'
+        : extension == 'webp' ? 'image/webp' : 'image/jpeg';
       final path = '${user.id}/${DateTime.now().microsecondsSinceEpoch}.$extension';
       setState(() => _saving = true);
       await Supabase.instance.client.storage.from('profile-avatars').uploadBinary(
