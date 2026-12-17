@@ -3404,13 +3404,6 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               PopupMenuButton<String>(tooltip:'Вложения',icon:const Icon(Icons.add_circle_outline,color:discYouPurple),
                 onSelected:(v)=>v=='photo'?_sendImage():_sendVideo(),
                 itemBuilder:(_)=>const [PopupMenuItem(value:'photo',child:Text('Фото')),PopupMenuItem(value:'video',child:Text('Видео'))]),
-              IconButton(
-                tooltip: 'Отправить фотографию',
-                onPressed: (_sendingImage || _sending || _recordingVoice || _sendingVoice) ? null : _sendImage,
-                icon: _sendingImage
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.image_rounded, color: discYouPurple),
-              ),
               Expanded(child: Column(mainAxisSize:MainAxisSize.min,children:[
                 if(_replyTo!=null) Container(width:double.infinity,margin:const EdgeInsets.only(bottom:5),padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),
                   decoration:BoxDecoration(color:discYouSurface,borderRadius:BorderRadius.circular(10)),
