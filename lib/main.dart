@@ -3328,36 +3328,77 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
-  Future<void> _startAudioCall() async {
+  Future<void> _startAudioCall() => _startCall(video: false);
+
+  Future<void> _startVideoCall() => _startCall(video: true);
+
+  Future<void> _startCall({required bool video}) async {
     if (_calling) return;
     final db = Supabase.instance.client;
     final user = db.auth.currentUser;
     if (user == null) return;
     setState(() => _calling = true);
     Room? room;
+    String? createdCallId;
     try {
-      final conversation = await db.from('direct_conversations').select('user_one,user_two').eq('id', widget.conversationId).single();
-      final calleeId = conversation['user_one'] == user.id ? conversation['user_two'] as String : conversation['user_one'] as String;
-      final roomName = 'discyou-' + widget.conversationId + '-' + DateTime.now().microsecondsSinceEpoch.toString();
-      final call = await db.from('call_signals').insert({'conversation_id': widget.conversationId, 'caller_id': user.id, 'callee_id': calleeId, 'room_name': roomName, 'status': 'ringing'}).select('id').single();
-      await _sendPushNotification({'type': 'call', 'call_id': call['id']});
-      final response = await db.functions.invoke('livekit-token', body: {'call_id': call['id']});
-      if (response.status < 200 || response.status >= 300) throw Exception('Не удалось получить токен звонка.');
+      final conversation = await db.from('direct_conversations')
+          .select('user_one,user_two')
+          .eq('id', widget.conversationId)
+          .single();
+      final calleeId = conversation['user_one'] == user.id
+          ? conversation['user_two'] as String
+          : conversation['user_one'] as String;
+      final roomName = 'discyou-' + widget.conversationId + '-' +
+          DateTime.now().microsecondsSinceEpoch.toString();
+      final call = await db.from('call_signals').insert({
+        'conversation_id': widget.conversationId,
+        'caller_id': user.id,
+        'callee_id': calleeId,
+        'room_name': roomName,
+        'call_type': video ? 'video' : 'audio',
+        'status': 'ringing',
+      }).select('id').single();
+      createdCallId = call['id'] as String;
+      await _sendPushNotification({'type': 'call', 'call_id': createdCallId});
+      final response = await db.functions.invoke('livekit-token', body: {'call_id': createdCallId});
+      if (response.status < 200 || response.status >= 300) {
+        throw Exception('Не удалось получить токен звонка.');
+      }
       final data = response.data as Map<String, dynamic>;
       room = Room();
       await room.connect(data['server_url'] as String, data['participant_token'] as String);
       await room.localParticipant?.setMicrophoneEnabled(true);
+      if (video) await room.localParticipant?.setCameraEnabled(true);
       await _startCallForegroundService(widget.otherName);
-      if (!mounted) { await room.disconnect(); return; }
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => DiscYouCallScreen(room: room!, otherName: widget.otherName, callId: call['id'] as String)));
+      if (!mounted) {
+        await room.disconnect();
+        return;
+      }
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => DiscYouCallScreen(
+          room: room!,
+          otherName: widget.otherName,
+          callId: createdCallId!,
+          isVideo: video,
+        ),
+      ));
     } catch (error) {
       await room?.disconnect();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось начать звонок: $error')));
+      if (createdCallId != null) {
+        try {
+          await db.from('call_signals').update({
+            'status': 'cancelled',
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          }).eq('id', createdCallId);
+        } catch (_) {}
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось начать звонок: $error')),
+      );
     } finally {
       if (mounted) setState(() => _calling = false);
     }
   }
-
 
   Future<void> _toggleVoiceRecording() async {
     if (_recordingVoice) {
@@ -4048,7 +4089,20 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             ],
           )),
         ]),
-        actions: [IconButton(tooltip: 'Аудиозвонок', onPressed: _calling ? null : _startAudioCall, icon: _calling ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.call_rounded))],
+        actions: [
+          IconButton(
+            tooltip: 'Аудиозвонок',
+            onPressed: _calling ? null : _startAudioCall,
+            icon: _calling
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.call_rounded),
+          ),
+          IconButton(
+            tooltip: 'Видеозвонок',
+            onPressed: _calling ? null : _startVideoCall,
+            icon: const Icon(Icons.videocam_rounded),
+          ),
+        ],
       ),
       body: Column(children: [
         Expanded(
@@ -4587,10 +4641,17 @@ class _DirectFileAttachment extends StatelessWidget {
 }
 
 class DiscYouCallScreen extends StatefulWidget {
-  const DiscYouCallScreen({super.key, required this.room, required this.otherName, required this.callId});
+  const DiscYouCallScreen({
+    super.key,
+    required this.room,
+    required this.otherName,
+    required this.callId,
+    this.isVideo = false,
+  });
   final Room room;
   final String otherName;
   final String callId;
+  final bool isVideo;
 
   @override
   State<DiscYouCallScreen> createState() => _DiscYouCallScreenState();
