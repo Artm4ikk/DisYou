@@ -2758,7 +2758,6 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                       );
                     },
                   ),
-                    style: TextStyle(fontSize: 11, color: Colors.white54, fontWeight: FontWeight.normal)),
                 ],
               ),
             ),
