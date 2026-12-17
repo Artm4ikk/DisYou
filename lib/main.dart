@@ -2642,9 +2642,10 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
       final path = '${widget.channelId}/${user.id}/${DateTime.now().microsecondsSinceEpoch}_$safeName';
       final isImage = mimeType.startsWith('image/');
       final isVideo = mimeType.startsWith('video/');
+      final displayName = file.name.replaceAll('|', '_');
       final messageContent = isImage
-          ? 'photo:$path'
-          : '${isVideo ? 'video' : 'file'}:$path|${file.name}';
+          ? 'photo:' + path
+          : (isVideo ? 'video:' : 'file:') + path + '|' + displayName;
       await db.storage.from('channel-media').uploadBinary(
         path, bytes, fileOptions: FileOptions(contentType: mimeType),
       );
