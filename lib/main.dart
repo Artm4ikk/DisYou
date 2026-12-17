@@ -5034,6 +5034,7 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
                           active: _cameraEnabled,
                           onTap: _ending ? null : _toggleCamera,
                         ),
+                         _CallControl(
                           icon: _speakerOn ? Icons.volume_up_rounded : Icons.hearing_rounded,
                           label: _speakerOn ? 'Динамик' : 'Наушник',
                           active: _speakerOn,
