@@ -64,3 +64,8 @@ returns text language sql security invoker set search_path = ''
 as $$ select private.join_community_by_invite(p_token); $$;
 revoke all on function public.join_community_by_invite(text) from public, anon;
 grant execute on function public.join_community_by_invite(text) to authenticated;
+
+drop policy if exists "No direct access to community invites" on public.community_invites;
+create policy "No direct access to community invites"
+on public.community_invites for all to authenticated
+using (false) with check (false);
