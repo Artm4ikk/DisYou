@@ -1578,6 +1578,47 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     }).toList();
   }
 
+  Future<void> _removeMember(String userId, String displayName) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        title: const Text('Удалить участника?'),
+        content: Text('Пользователь «$displayName» будет удалён из сообщества.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final result = await Supabase.instance.client.rpc(
+        'remove_community_member',
+        params: {
+          'p_community_id': widget.communityId,
+          'p_target_user_id': userId,
+        },
+      );
+      if (!mounted) return;
+      setState(() => _members = _loadMembers());
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result?.toString() ?? 'Участник удалён.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось удалить участника: $error')),
+      );
+    }
+  }
+
   Future<void> _showAddMemberDialog() async {
     final usernameController = TextEditingController();
     final username = await showDialog<String>(
@@ -1776,6 +1817,9 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                     );
                   }
                   final members = memberSnapshot.data ?? [];
+                  final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+                  final currentMember = members.where((m) => m['user_id'] == currentUserId).toList();
+                  final myRole = currentMember.isEmpty ? null : currentMember.first['role'] as String?;
                   return ExpansionTile(
                     initiallyExpanded: true,
                     leading: const Icon(Icons.people_alt_rounded, color: discYouPurple),
@@ -1791,6 +1835,10 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                       final roleLabel = role == 'owner' ? 'Владелец'
                         : role == 'moderator' ? 'Модератор' : 'Участник';
                       final avatarUrl = profile['avatar_url'] as String?;
+                      final canRemove = currentUserId != null
+                        && member['user_id'] != currentUserId
+                        && role != 'owner'
+                        && (myRole == 'owner' || (myRole == 'moderator' && role == 'member'));
                       return ListTile(
                         leading: CircleAvatar(
                           backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty
@@ -1800,6 +1848,11 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                         ),
                         title: Text(title),
                         subtitle: Text(username == null ? roleLabel : '@$username · $roleLabel'),
+                        trailing: canRemove ? IconButton(
+                          tooltip: 'Удалить участника',
+                          onPressed: () => _removeMember(member['user_id'] as String, title),
+                          icon: const Icon(Icons.person_remove_alt_1_rounded, color: Colors.redAccent),
+                        ) : null,
                       );
                     }).toList(),
                   );
