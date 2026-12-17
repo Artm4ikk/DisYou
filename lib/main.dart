@@ -3548,7 +3548,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     : const Icon(Icons.send_rounded),
               ),
             ]),
-          ),
+          ]),
         ),
       ]),
     );
