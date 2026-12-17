@@ -55,3 +55,30 @@ with check (
       and (c.user_one = (select auth.uid()) or c.user_two = (select auth.uid()))
   )
 );
+drop policy if exists "Users can delete their own chat images" on storage.objects;
+create policy "Users can delete their own chat images"
+on storage.objects for delete to authenticated
+using (
+  bucket_id = 'direct-chat-images'
+  and (storage.foldername(name))[2] = (select auth.uid())::text
+  and exists (
+    select 1
+    from public.direct_conversations c
+    where c.id::text = (storage.foldername(name))[1]
+      and (c.user_one = (select auth.uid()) or c.user_two = (select auth.uid()))
+  )
+);
+
+drop policy if exists "Users can delete their own chat media" on storage.objects;
+create policy "Users can delete their own chat media"
+on storage.objects for delete to authenticated
+using (
+  bucket_id = 'direct-chat-media'
+  and (storage.foldername(name))[2] = (select auth.uid())::text
+  and exists (
+    select 1
+    from public.direct_conversations c
+    where c.id::text = (storage.foldername(name))[1]
+      and (c.user_one = (select auth.uid()) or c.user_two = (select auth.uid()))
+  )
+);
