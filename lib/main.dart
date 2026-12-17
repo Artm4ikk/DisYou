@@ -2711,15 +2711,19 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
   }
 
   void _startReply(Map<String, dynamic> message) {
+    final content = message['content'] as String? ?? '';
+    final isAttachment = content.startsWith('photo:') || content.startsWith('video:') || content.startsWith('file:');
     setState(() {
       _editingMessageId = null;
       _replyToId = message['id'] as String;
-      _replyPreview = message['content'] as String;
+      _replyPreview = isAttachment ? 'Вложение' : content;
       _messageController.clear();
     });
   }
 
   void _startEdit(Map<String, dynamic> message) {
+    final content = message['content'] as String? ?? '';
+    if (content.startsWith('photo:') || content.startsWith('video:') || content.startsWith('file:')) return;
     setState(() {
       _replyToId = null;
       _editingMessageId = message['id'] as String;
@@ -2751,6 +2755,8 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
   }
 
   Future<void> _showMessageActions(Map<String, dynamic> message, bool mine) async {
+    final content = message['content'] as String? ?? '';
+    final isAttachment = content.startsWith('photo:') || content.startsWith('video:') || content.startsWith('file:');
     final action = await showModalBottomSheet<String>(
       context: context, backgroundColor: discYouSurface, showDragHandle: true,
       builder: (sheetContext) => SafeArea(
@@ -2759,11 +2765,11 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
             title: const Text('Ответить'), onTap: () => Navigator.pop(sheetContext, 'reply')),
           ListTile(leading: const Icon(Icons.add_reaction_outlined, color: discYouPurple),
             title: const Text('Добавить реакцию'), onTap: () => Navigator.pop(sheetContext, 'react')),
-          if (mine) ListTile(leading: const Icon(Icons.edit_rounded, color: discYouPurple),
+          if (mine && !isAttachment) ListTile(leading: const Icon(Icons.edit_rounded, color: discYouPurple),
             title: const Text('Изменить сообщение'), onTap: () => Navigator.pop(sheetContext, 'edit')),
           if (mine) ListTile(leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
             title: const Text('Удалить сообщение'), onTap: () => Navigator.pop(sheetContext, 'delete')),
-          ListTile(leading: const Icon(Icons.copy_rounded), title: const Text('Копировать'),
+          if (!isAttachment) ListTile(leading: const Icon(Icons.copy_rounded), title: const Text('Копировать'),
             onTap: () => Navigator.pop(sheetContext, 'copy')),
         ]),
       ),
@@ -2774,7 +2780,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
       case 'reply': _startReply(message); break;
       case 'edit': _startEdit(message); break;
       case 'copy':
-        await Clipboard.setData(ClipboardData(text: message['content'] as String));
+        await Clipboard.setData(ClipboardData(text: content));
         break;
       case 'react':
         final emoji = await showModalBottomSheet<String>(
@@ -2813,7 +2819,15 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
           ),
         );
         if (confirmed == true && mounted) {
-          try { await Supabase.instance.client.from('messages').delete().eq('id', id); }
+          try {
+             if (isAttachment) {
+               final path = content.startsWith('photo:')
+                   ? content.substring(6)
+                   : content.substring(content.startsWith('video:') ? 6 : 5).split('|').first;
+               await Supabase.instance.client.storage.from('channel-media').remove([path]);
+             }
+             await Supabase.instance.client.from('messages').delete().eq('id', id);
+           }
           catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Не удалось удалить сообщение: $error'))); }
         }
