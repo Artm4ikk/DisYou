@@ -8,6 +8,7 @@ create table if not exists public.channel_members (
   added_at timestamptz not null default now(),
   primary key (channel_id, user_id)
 );
+alter table public.channel_members alter column added_by drop not null;
 create index if not exists channel_members_user_channel_idx
   on public.channel_members(user_id, channel_id);
 
