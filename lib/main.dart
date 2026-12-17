@@ -2198,7 +2198,11 @@ class ChannelChatScreen extends StatefulWidget {
 class _ChannelChatScreenState extends State<ChannelChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
+  String? _replyToId;
+  String? _replyPreview;
+  String? _editingMessageId;
   late final Stream<List<Map<String, dynamic>>> _messageStream;
+  late final Stream<List<Map<String, dynamic>>> _reactionStream;
 
   @override
   void initState() {
@@ -2206,6 +2210,9 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
     _messageStream = Supabase.instance.client.from('messages')
       .stream(primaryKey: ['id'])
       .eq('channel_id', widget.channelId)
+      .order('created_at');
+    _reactionStream = Supabase.instance.client.from('message_reactions')
+      .stream(primaryKey: ['id'])
       .order('created_at');
   }
 
@@ -2218,37 +2225,141 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
 
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
-    if (_sending || text.isEmpty) return;
-    if (!isValidDiscYouMessage(text)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Сообщение должно содержать не более 4000 символов.')),
-      );
-      return;
-    }
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Сессия завершена. Войди снова.')),
-      );
-      return;
-    }
+    if (_sending || !isValidDiscYouMessage(text)) return;
+    final db = Supabase.instance.client;
+    final user = db.auth.currentUser;
+    if (user == null) return;
     setState(() => _sending = true);
     try {
-      await Supabase.instance.client.from('messages').insert({
-        'channel_id': widget.channelId,
-        'author_id': user.id,
-        'content': text,
-      });
+      if (_editingMessageId != null) {
+        await db.from('messages').update({'content': text}).eq('id', _editingMessageId!);
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Сообщение изменено.')),
+        );
+      } else {
+        await db.from('messages').insert({
+          'channel_id': widget.channelId,
+          'author_id': user.id,
+          'content': text,
+          if (_replyToId != null) 'reply_to_id': _replyToId,
+        });
+      }
       _messageController.clear();
+      if (mounted) setState(() {
+        _editingMessageId = null;
+        _replyToId = null;
+        _replyPreview = null;
+      });
     } catch (error) {
       debugPrint('Message send failed: $error');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Не удалось отправить сообщение. Проверь подключение и доступ к каналу.')),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось отправить сообщение: $error')),
+      );
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  void _startReply(Map<String, dynamic> message) {
+    setState(() {
+      _editingMessageId = null;
+      _replyToId = message['id'] as String;
+      _replyPreview = message['content'] as String;
+      _messageController.clear();
+    });
+  }
+
+  void _startEdit(Map<String, dynamic> message) {
+    setState(() {
+      _replyToId = null;
+      _editingMessageId = message['id'] as String;
+      _replyPreview = message['content'] as String;
+      _messageController.text = message['content'] as String;
+    });
+  }
+
+  Future<void> _toggleReaction(String messageId, String emoji) async {
+    final db = Supabase.instance.client;
+    final user = db.auth.currentUser;
+    if (user == null) return;
+    try {
+      final existing = await db.from('message_reactions')
+        .select('id').eq('message_id', messageId)
+        .eq('user_id', user.id).eq('emoji', emoji).maybeSingle();
+      if (existing != null) {
+        await db.from('message_reactions').delete().eq('id', existing['id']);
+      } else {
+        await db.from('message_reactions').insert({
+          'message_id': messageId, 'user_id': user.id, 'emoji': emoji,
+        });
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось поставить реакцию: $error')),
+      );
+    }
+  }
+
+  Future<void> _showMessageActions(Map<String, dynamic> message, bool mine) async {
+    final action = await showModalBottomSheet<String>(
+      context: context, backgroundColor: discYouSurface, showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.reply_rounded, color: discYouPurple),
+            title: const Text('Ответить'), onTap: () => Navigator.pop(sheetContext, 'reply')),
+          ListTile(leading: const Icon(Icons.add_reaction_outlined, color: discYouPurple),
+            title: const Text('Добавить реакцию'), onTap: () => Navigator.pop(sheetContext, 'react')),
+          if (mine) ListTile(leading: const Icon(Icons.edit_rounded, color: discYouPurple),
+            title: const Text('Изменить сообщение'), onTap: () => Navigator.pop(sheetContext, 'edit')),
+          if (mine) ListTile(leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+            title: const Text('Удалить сообщение'), onTap: () => Navigator.pop(sheetContext, 'delete')),
+          ListTile(leading: const Icon(Icons.copy_rounded), title: const Text('Копировать'),
+            onTap: () => Navigator.pop(sheetContext, 'copy')),
+        ]),
+      ),
+    );
+    if (!mounted || action == null) return;
+    final id = message['id'] as String;
+    switch (action) {
+      case 'reply': _startReply(message); break;
+      case 'edit': _startEdit(message); break;
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: message['content'] as String));
+        break;
+      case 'react':
+        final emoji = await showModalBottomSheet<String>(
+          context: context, backgroundColor: discYouSurface,
+          builder: (sheetContext) => SafeArea(child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Wrap(alignment: WrapAlignment.spaceEvenly, spacing: 12,
+              children: ['💜','❤️','😂','🔥','👍','👎','😮','😢'].map((value) =>
+                IconButton(iconSize: 28, onPressed: () => Navigator.pop(sheetContext, value),
+                  icon: Text(value, style: const TextStyle(fontSize: 25))),
+              ).toList(),
+            ),
+          )),
+        );
+        if (emoji != null && mounted) await _toggleReaction(id, emoji);
+        break;
+      case 'delete':
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            backgroundColor: discYouSurface, title: const Text('Удалить сообщение?'),
+            content: const Text('Это действие нельзя отменить.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+              FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+                onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Удалить')),
+            ],
+          ),
+        );
+        if (confirmed == true && mounted) {
+          try { await Supabase.instance.client.from('messages').delete().eq('id', id); }
+          catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Не удалось удалить сообщение: $error'))); }
+        }
+        break;
     }
   }
 
@@ -2299,12 +2410,27 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                 final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(b['created_at'] as String).compareTo(DateTime.parse(a['created_at'] as String)));
                 if (messages.isEmpty) return const Center(
                   child: Text('Пока нет сообщений. Начни разговор!'));
-                return ListView.builder(
+                return StreamBuilder<List<Map<String, dynamic>>>(
+                  stream: _reactionStream,
+                  builder: (context, reactionSnapshot) {
+                    final allReactions = reactionSnapshot.data ?? [];
+                    return ListView.builder(
                   reverse: true,
                   padding: const EdgeInsets.all(16),
                   itemCount: messages.length,
                   itemBuilder: (context, index) {
                     final message = messages[index];
+                    final messageId = message['id'] as String;
+                    final reactions = allReactions.where((r) => r['message_id'] == messageId).toList();
+                    final reactionCounts = <String, int>{};
+                    for (final reaction in reactions) {
+                      final emoji = reaction['emoji'] as String;
+                      reactionCounts[emoji] = (reactionCounts[emoji] ?? 0) + 1;
+                    }
+                    final replyId = message['reply_to_id'] as String?;
+                    final replyMatches = replyId == null ? <Map<String, dynamic>>[] :
+                      messages.where((candidate) => candidate['id'] == replyId).toList();
+                    final repliedTo = replyMatches.isEmpty ? null : replyMatches.first;
                     final currentUserId =
                       Supabase.instance.client.auth.currentUser?.id;
                     final mine = currentUserId != null &&
@@ -2314,14 +2440,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                     return Align(
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                       child: GestureDetector(
-                        onLongPress: () async {
-                          await Clipboard.setData(ClipboardData(text: message['content'] as String));
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Сообщение скопировано')),
-                            );
-                          }
-                        },
+                        onLongPress: () => _showMessageActions(message, mine),
                         child: Container(
                           constraints: const BoxConstraints(maxWidth: 320),
                           margin: const EdgeInsets.only(bottom: 10),
@@ -2335,14 +2454,47 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              if (repliedTo != null)
+                                Container(
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.only(bottom: 7),
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withOpacity(0.16),
+                                    borderRadius: BorderRadius.circular(9),
+                                    border: const Border(left: BorderSide(color: discYouPink, width: 3)),
+                                  ),
+                                  child: Text(repliedTo['content'] as String, maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                                ),
                               Text(message['content'] as String),
+                              if (reactionCounts.isNotEmpty) ...[
+                                const SizedBox(height: 7),
+                                Wrap(spacing: 5, runSpacing: 4,
+                                  children: reactionCounts.entries.map((entry) => ActionChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text('${entry.key} ${entry.value}', style: const TextStyle(fontSize: 11)),
+                                    onPressed: () => _toggleReaction(messageId, entry.key),
+                                    backgroundColor: discYouPurple.withOpacity(0.18),
+                                    side: BorderSide(color: discYouPurple.withOpacity(0.25)),
+                                  )).toList(),
+                                ),
+                              ],
                               const SizedBox(height: 4),
-                              Text(timeLabel, style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                              Row(mainAxisSize: MainAxisSize.min, children: [
+                                if (message['edited_at'] != null)
+                                  const Padding(padding: EdgeInsets.only(right: 5),
+                                    child: Text('изменено', style: TextStyle(fontSize: 9, color: Colors.white38))),
+                                Text(timeLabel, style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                              ]),
                             ],
                           ),
                         ),
                       ),
                     );
+                  },
+                );
                   },
                 );
               },
@@ -2356,7 +2508,32 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                 color: discYouSurface,
                 border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.06))),
               ),
-              child: Row(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (_replyPreview != null)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF171320),
+                      borderRadius: BorderRadius.circular(12),
+                      border: const Border(left: BorderSide(color: discYouPink, width: 3)),
+                    ),
+                    child: Row(children: [
+                      Expanded(child: Text(
+                        _editingMessageId != null ? 'Редактирование: $_replyPreview' : 'Ответ: $_replyPreview',
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      )),
+                      IconButton(visualDensity: VisualDensity.compact,
+                        onPressed: () => setState(() {
+                          _replyToId = null; _replyPreview = null; _editingMessageId = null;
+                          _messageController.clear();
+                        }),
+                        icon: const Icon(Icons.close_rounded, size: 18)),
+                    ]),
+                  ),
+                Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
@@ -2397,7 +2574,8 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                       : const Icon(Icons.send_rounded),
                   ),
                 ],
-              ),
+                ),
+              ]),
             ),
           ),
         ],
