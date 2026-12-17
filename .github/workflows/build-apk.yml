@@ -108,7 +108,7 @@ jobs:
           from pathlib import Path
           path = Path("android/app/src/main/AndroidManifest.xml")
           manifest = path.read_text()
-          permissions = ['android.permission.INTERNET', 'android.permission.RECORD_AUDIO']
+          permissions = ['android.permission.INTERNET', 'android.permission.RECORD_AUDIO', 'android.permission.CAMERA']
           for permission in permissions:
               if permission not in manifest:
                   end = manifest.find('>')
@@ -118,7 +118,7 @@ jobs:
           path.write_text(manifest)
           for permission in permissions:
               assert permission in path.read_text()
-          print("Android internet and microphone permissions are present.")
+          print("Android internet, microphone and camera permissions are present.")
           PY
 
       - name: Configure Android call foreground service
@@ -131,9 +131,11 @@ jobs:
           permissions = [
               "android.permission.INTERNET",
               "android.permission.RECORD_AUDIO",
+              "android.permission.CAMERA",
               "android.permission.POST_NOTIFICATIONS",
               "android.permission.FOREGROUND_SERVICE",
               "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+              "android.permission.FOREGROUND_SERVICE_CAMERA",
               "android.permission.WAKE_LOCK",
               "android.permission.VIBRATE",
           ]
@@ -145,7 +147,7 @@ jobs:
                   <service
                       android:name=".CallForegroundService"
                       android:exported="false"
-                      android:foregroundServiceType="microphone" />
+                      android:foregroundServiceType="microphone|camera" />
           '''
           if "CallForegroundService" not in manifest:
               manifest = manifest.replace("</application>", service + "\n    </application>")
@@ -178,7 +180,10 @@ jobs:
                       when (call.method) {{
                           "start" -> {{
                               val name = call.argument<String>("name") ?: "собеседником"
-                              val intent = Intent(this, CallForegroundService::class.java).putExtra("name", name)
+                              val video = call.argument<Boolean>("video") ?: false
+                              val intent = Intent(this, CallForegroundService::class.java)
+                                  .putExtra("name", name)
+                                  .putExtra("video", video)
                               if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
                               result.success(true)
                           }}
@@ -199,7 +204,8 @@ jobs:
                           }}
                           "incomingCallNotification" -> {{
                               val body = call.argument<String>("body") ?: "Входящий вызов"
-                              showDiscYouNotification("discyou_incoming_calls", "Входящий аудиозвонок", body, Notification.CATEGORY_CALL)
+                              val title = call.argument<String>("title") ?: "Входящий звонок"
+                              showDiscYouNotification("discyou_incoming_calls", title, body, Notification.CATEGORY_CALL)
                               result.success(true)
                           }}
                           else -> result.notImplemented()
@@ -249,19 +255,22 @@ jobs:
                       manager.createNotificationChannel(NotificationChannel(channelId, "Активный звонок DiscYou", NotificationManager.IMPORTANCE_LOW))
                   }}
                   val name = intent?.getStringExtra("name") ?: "собеседником"
+                  val video = intent?.getBooleanExtra("video", false) == true
                   val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
                       Notification.Builder(this, channelId)
                   }} else {{
                       @Suppress("DEPRECATION")
                       Notification.Builder(this)
                   }}.setSmallIcon(android.R.drawable.sym_call_incoming)
-                    .setContentTitle("DiscYou — аудиозвонок")
+                    .setContentTitle(if (video) "DiscYou — видеозвонок" else "DiscYou — аудиозвонок")
                     .setContentText("Разговор с " + name + " продолжается")
                     .setOngoing(true)
                     .setCategory(Notification.CATEGORY_CALL)
                     .build()
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {{
-                      startForeground(6201, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                      val serviceType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                          (if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
+                      startForeground(6201, notification, serviceType)
                   }} else {{
                       startForeground(6201, notification)
                   }}
@@ -270,7 +279,7 @@ jobs:
               override fun onDestroy() {{ stopForeground(true); super.onDestroy() }}
           }}
           """)
-          print("Android microphone foreground service and notification permissions configured.")
+          print("Android microphone/camera foreground service and notification permissions configured.")
           PY
 
       - name: Install dependencies
@@ -278,6 +287,21 @@ jobs:
 
       - name: Generate Android launcher icons
         run: dart run flutter_launcher_icons
+
+      - name: Normalize generated Dart import order
+        run: |
+          /usr/bin/python3 - <<'PY'
+          from pathlib import Path
+          path = Path("lib/legal_documents_screen.dart")
+          if path.exists():
+              lines = path.read_text().splitlines()
+              directives = [line for line in lines if line.lstrip().startswith(("import ", "export ", "part "))]
+              body = [line for line in lines if not line.lstrip().startswith(("import ", "export ", "part "))]
+              path.write_text("\n".join(directives + ([""] if directives and body else []) + body) + "\n")
+              print("Normalized generated legal screen directives.")
+          else:
+              print("No generated legal screen found; no normalization needed.")
+          PY
 
       - name: Analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
