@@ -290,7 +290,7 @@ jobs:
         run: flutter build apk --release --dart-define=SUPABASE_URL=https://upeyieiseuzmzpghhlmr.supabase.co --dart-define=SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVwZXlpZWlzZXV6bXpwZ2hobG1yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNDUxMTQsImV4cCI6MjExMjkyMTExNH0.w6F4g-UAQXa_hs5PLeayKDogd4y_SEq7KwiqvFfyByI
 
       - name: Upload APK
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_apk == true }}
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_apk == true) }}
         uses: actions/upload-artifact@v4
         with:
           name: DiscYou-Android-APK
