@@ -8,6 +8,7 @@ values (
     'video/mp4',
     'video/quicktime',
     'video/webm',
+    'audio/mp4',
     'application/pdf',
     'text/plain',
     'text/csv',
