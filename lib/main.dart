@@ -3335,6 +3335,7 @@ class _CommunityVoiceRoomScreen extends StatefulWidget {
 
 class _CommunityVoiceRoomScreenState extends State<_CommunityVoiceRoomScreen> {
   bool _muted = false;
+  bool _cameraEnabled = false;
   Timer? _participantTicker;
 
   @override
@@ -3351,6 +3352,32 @@ class _CommunityVoiceRoomScreenState extends State<_CommunityVoiceRoomScreen> {
     unawaited(widget.room.disconnect());
     unawaited(_stopCallForegroundService());
     super.dispose();
+  }
+
+  VideoTrack? _firstVideoTrack(dynamic participant) {
+    if (participant == null) return null;
+    for (final publication in participant.videoTrackPublications) {
+      if (!publication.muted && publication.track is VideoTrack) {
+        return publication.track as VideoTrack;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _toggleCamera() async {
+    final next = !_cameraEnabled;
+    try {
+      await widget.room.localParticipant?.setCameraEnabled(next);
+      await _startCallForegroundService(widget.channelName, video: next);
+      if (mounted) setState(() => _cameraEnabled = next);
+    } catch (error) {
+      if (next) {
+        try { await widget.room.localParticipant?.setCameraEnabled(false); } catch (_) {}
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось изменить камеру: $error')),
+      );
+    }
   }
 
   Future<void> _toggleMute() async {
@@ -3371,10 +3398,11 @@ class _CommunityVoiceRoomScreenState extends State<_CommunityVoiceRoomScreen> {
     final currentUser = Supabase.instance.client.auth.currentUser;
     final ownName = (currentUser?.userMetadata?['username'] as String?) ?? 'Ты';
     final participants = [
-      {'name': ownName, 'self': true},
+      {'name': ownName, 'self': true, 'participant': widget.room.localParticipant},
       ...remoteParticipants.map((participant) => {
         'name': participant.identity,
         'self': false,
+        'participant': participant,
       }),
     ];
     return Scaffold(
@@ -3407,17 +3435,28 @@ class _CommunityVoiceRoomScreenState extends State<_CommunityVoiceRoomScreen> {
                       final name = participant['name'] as String;
                       final isSelf = participant['self'] as bool;
                       final label = isSelf ? 'Ты' : name;
+                      final videoTrack = _firstVideoTrack(participant['participant']);
                       return SizedBox(
-                        width: 112,
+                        width: 132,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            CircleAvatar(
-                              radius: 36,
-                              backgroundColor: isSelf ? discYouPurple : const Color(0xFF39205F),
-                              child: Text(
-                                label.isEmpty ? '?' : label.characters.first.toUpperCase(),
-                                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Colors.white),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: SizedBox(
+                                width: 132,
+                                height: 112,
+                                child: videoTrack != null
+                                    ? VideoTrackRenderer(videoTrack)
+                                    : Container(
+                                        color: isSelf ? discYouPurple.withOpacity(0.35) : const Color(0xFF39205F),
+                                        child: Center(
+                                          child: Text(
+                                            label.isEmpty ? '?' : label.characters.first.toUpperCase(),
+                                            style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: Colors.white),
+                                          ),
+                                        ),
+                                      ),
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -3449,6 +3488,12 @@ class _CommunityVoiceRoomScreenState extends State<_CommunityVoiceRoomScreen> {
                     label: _muted ? 'Включить' : 'Выключить',
                     active: !_muted,
                     onTap: _toggleMute,
+                  ),
+                  _CallControl(
+                    icon: _cameraEnabled ? Icons.videocam_rounded : Icons.videocam_off_rounded,
+                    label: _cameraEnabled ? 'Камера' : 'Включить камеру',
+                    active: _cameraEnabled,
+                    onTap: _toggleCamera,
                   ),
                   _CallControl(
                     icon: Icons.call_end_rounded,
