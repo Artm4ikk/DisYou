@@ -332,11 +332,16 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
         callback: (payload) {
           final message = payload.newRecord;
           if (message['sender_id'] == userId) return;
-          if (message['conversation_id'] == _activeDirectConversationId) return;
+          final conversationId = message['conversation_id'] as String?;
+          if (conversationId != null) {
+            unawaited(db.rpc('mark_direct_messages_delivered',
+              params: {'p_conversation_id': conversationId}));
+          }
+          if (conversationId == _activeDirectConversationId) return;
           final content = message['content'] as String? ?? 'Новое сообщение';
           SystemSound.play(SystemSoundType.click);
           _showAndroidNotification('messageNotification', {
-            'body': content.startsWith('photo:') ? 'Вам отправили фотографию' : content.startsWith('voice:') ? 'Вам отправили голосовое сообщение' : content,
+            'body': content.startsWith('photo:') ? 'Вам отправили фотографию' : content.startsWith('voice:') ? 'Вам отправили голосовое сообщение' : content.startsWith('video:') ? 'Вам отправили видео' : content,
           });
         },
       )
