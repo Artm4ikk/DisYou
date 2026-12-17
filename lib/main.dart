@@ -2123,6 +2123,16 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
             icon: const Icon(Icons.person_add_alt_1_rounded),
           ),
           IconButton(
+            tooltip: 'Эмодзи сообщества',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => _CommunityEmojiManager(
+                communityId: widget.communityId,
+                canManage: _canManageChannels,
+              ),
+            )),
+            icon: const Icon(Icons.emoji_emotions_outlined),
+          ),
+          IconButton(
             tooltip: 'Создать канал',
             onPressed: _creating ? null : _showCreateChannelDialog,
             icon: const Icon(Icons.add),
@@ -3026,6 +3036,285 @@ class _InfoPanel extends StatelessWidget {
           const SizedBox(height: 7),
           Text(text, style: const TextStyle(color: Colors.white54, height: 1.4)),
         ],
+      ),
+    );
+  }
+}
+
+class _CommunityEmojiManager extends StatefulWidget {
+  const _CommunityEmojiManager({
+    required this.communityId,
+    required this.canManage,
+  });
+
+  final String communityId;
+  final bool canManage;
+
+  @override
+  State<_CommunityEmojiManager> createState() => _CommunityEmojiManagerState();
+}
+
+class _CommunityEmojiManagerState extends State<_CommunityEmojiManager> {
+  late Future<List<Map<String, dynamic>>> _emojis;
+  bool _uploading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _emojis = _loadEmojis();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadEmojis() async {
+    final db = Supabase.instance.client;
+    final rows = await db.from('community_emojis')
+        .select('id,shortcode,storage_path,created_at')
+        .eq('community_id', widget.communityId)
+        .order('created_at');
+    final result = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      final item = Map<String, dynamic>.from(row);
+      try {
+        item['url'] = await db.storage.from('community-emojis').createSignedUrl(
+          row['storage_path'] as String,
+          24 * 60 * 60,
+        );
+      } catch (error) {
+        debugPrint('Community emoji URL failed: $error');
+      }
+      result.add(item);
+    }
+    return result;
+  }
+
+  Future<String?> _askShortcode() async {
+    final controller = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        title: const Text('Название эмодзи'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 14,
+          decoration: const InputDecoration(
+            prefixText: ':',
+            suffixText: ':',
+            hintText: 'например, discyou',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Отмена')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim().toLowerCase()),
+            child: const Text('Продолжить'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return value;
+  }
+
+  Future<void> _uploadEmoji() async {
+    if (!widget.canManage || _uploading) return;
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 256,
+        maxHeight: 256,
+        imageQuality: 90,
+      );
+      if (image == null || !mounted) return;
+      final shortcode = await _askShortcode();
+      if (shortcode == null || !mounted) return;
+      if (!RegExp(r'^[a-z0-9_]{2,14}$').hasMatch(shortcode)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Название: 2–14 символов, латинские буквы, цифры и _.')),
+        );
+        return;
+      }
+      final extension = image.path.split('.').last.toLowerCase();
+      const mimeTypes = {
+        'png': 'image/png',
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'webp': 'image/webp',
+        'gif': 'image/gif',
+      };
+      final mimeType = mimeTypes[extension];
+      if (mimeType == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Поддерживаются PNG, JPG, WEBP и GIF.')),
+        );
+        return;
+      }
+      final bytes = await image.readAsBytes();
+      if (bytes.isEmpty || bytes.length > 1024 * 1024) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Размер эмодзи не должен превышать 1 МБ.')),
+        );
+        return;
+      }
+      setState(() => _uploading = true);
+      final path = '${widget.communityId}/${user.id}/${DateTime.now().microsecondsSinceEpoch}_$shortcode.$extension';
+      final db = Supabase.instance.client;
+      await db.storage.from('community-emojis').uploadBinary(
+        path, bytes, fileOptions: FileOptions(contentType: mimeType),
+      );
+      try {
+        await db.from('community_emojis').insert({
+          'community_id': widget.communityId,
+          'shortcode': shortcode,
+          'storage_path': path,
+          'created_by': user.id,
+        });
+      } catch (_) {
+        await db.storage.from('community-emojis').remove([path]);
+        rethrow;
+      }
+      if (mounted) {
+        setState(() => _emojis = _loadEmojis());
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Эмодзи добавлен в сообщество.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось добавить эмодзи: ' + error.toString())),
+      );
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _deleteEmoji(Map<String, dynamic> emoji) async {
+    if (!widget.canManage) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        title: const Text('Удалить эмодзи?'),
+        content: const Text('Эмодзи будет удалён из сообщества.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final db = Supabase.instance.client;
+      await db.storage.from('community-emojis').remove([emoji['storage_path'] as String]);
+      await db.from('community_emojis').delete().eq('id', emoji['id']);
+      if (mounted) setState(() => _emojis = _loadEmojis());
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось удалить эмодзи: ' + error.toString())),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Эмодзи сообщества'),
+        actions: [
+          IconButton(
+            tooltip: 'Обновить',
+            onPressed: () => setState(() => _emojis = _loadEmojis()),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      floatingActionButton: widget.canManage
+          ? FloatingActionButton.extended(
+              onPressed: _uploading ? null : _uploadEmoji,
+              icon: _uploading
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.add_rounded),
+              label: Text(_uploading ? 'Загрузка…' : 'Добавить эмодзи'),
+            )
+          : null,
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _emojis,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('Не удалось загрузить эмодзи: ' + snapshot.error.toString()));
+          }
+          final emojis = snapshot.data ?? [];
+          if (emojis.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.emoji_emotions_outlined, size: 60, color: discYouPurple),
+                    SizedBox(height: 12),
+                    Text('Пока нет собственных эмодзи',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    SizedBox(height: 8),
+                    Text('Владелец и модераторы могут добавить эмодзи для всех участников.',
+                      textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)),
+                  ],
+                ),
+              ),
+            );
+          }
+          return GridView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.9,
+            ),
+            itemCount: emojis.length,
+            itemBuilder: (context, index) {
+              final emoji = emojis[index];
+              return Container(
+                decoration: BoxDecoration(
+                  color: discYouSurface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: discYouPurple.withOpacity(0.2)),
+                ),
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: (emoji['url'] as String?) == null
+                          ? const Icon(Icons.broken_image_outlined, color: Colors.white38, size: 34)
+                          : Image.network(emoji['url'] as String, fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white38, size: 34)),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(':' + (emoji['shortcode'] as String) + ':',
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    if (widget.canManage)
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _deleteEmoji(emoji),
+                        icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.redAccent),
+                      ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }
