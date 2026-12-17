@@ -3855,6 +3855,7 @@ class DirectChatScreen extends StatefulWidget {
 class _DirectChatScreenState extends State<DirectChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
+  String _wallpaperKey = 'ultraviolet';
   bool _calling = false;
   bool _sendingImage = false;
   bool _initialMessageSnapshotLoaded = false;
@@ -3879,6 +3880,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   void initState() {
     super.initState();
     _activeDirectConversationId = widget.conversationId;
+    _loadWallpaper();
     _messageStream = Supabase.instance.client.from('direct_messages')
         .stream(primaryKey: ['id'])
         .eq('conversation_id', widget.conversationId)
@@ -3905,6 +3907,52 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     _voiceTimer?.cancel();
     unawaited(_voiceRecorder.dispose());
     super.dispose();
+  }
+
+  Color get _wallpaperColor {
+    switch (_wallpaperKey) {
+      case 'midnight': return const Color(0xFF080B17);
+      case 'ocean': return const Color(0xFF071923);
+      case 'rose': return const Color(0xFF1C0B19);
+      case 'forest': return const Color(0xFF0B1914);
+      default: return discYouBackground;
+    }
+  }
+
+  Future<void> _loadWallpaper() async {
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      final row = await db.from('direct_conversation_preferences')
+          .select('wallpaper_key')
+          .eq('conversation_id', widget.conversationId)
+          .eq('user_id', userId)
+          .maybeSingle();
+      if (mounted && row != null) {
+        setState(() => _wallpaperKey = row['wallpaper_key'] as String? ?? 'ultraviolet');
+      }
+    } catch (error) {
+      debugPrint('Chat wallpaper load failed: $error');
+    }
+  }
+
+  Future<void> _setWallpaper(String key) async {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      await Supabase.instance.client.from('direct_conversation_preferences').upsert({
+        'conversation_id': widget.conversationId,
+        'user_id': userId,
+        'wallpaper_key': key,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'conversation_id,user_id');
+      if (mounted) setState(() => _wallpaperKey = key);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось изменить обои чата: $error')),
+      );
+    }
   }
 
   void _onTypingChanged(String value) {
@@ -4658,6 +4706,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: _wallpaperColor,
       appBar: AppBar(
         titleSpacing: 4,
         title: Row(children: [
@@ -4728,7 +4777,20 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             onPressed: _calling ? null : _startVideoCall,
             icon: const Icon(Icons.videocam_rounded),
           ),
-        ],
+        
+           PopupMenuButton<String>(
+             tooltip: 'Обои чата',
+             icon: const Icon(Icons.wallpaper_rounded),
+             onSelected: _setWallpaper,
+             itemBuilder: (context) => const [
+               PopupMenuItem(value: 'ultraviolet', child: Text('Ультрафиолет')),
+               PopupMenuItem(value: 'midnight', child: Text('Полночь')),
+               PopupMenuItem(value: 'ocean', child: Text('Океан')),
+               PopupMenuItem(value: 'rose', child: Text('Розовый неон')),
+               PopupMenuItem(value: 'forest', child: Text('Лес')),
+             ],
+           ),
+         ],
       ),
       body: Column(children: [
         Expanded(
