@@ -3447,6 +3447,137 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
+  Future<void> _forwardMessage(Map<String, dynamic> message) async {
+    final db = Supabase.instance.client;
+    final user = db.auth.currentUser;
+    if (user == null) return;
+    try {
+      final rows = await db.from('friendships')
+          .select('user_low,user_high')
+          .or('user_low.eq.${user.id},user_high.eq.${user.id}');
+      final friendIds = rows.map<String>((row) =>
+        row['user_low'] == user.id ? row['user_high'] as String : row['user_low'] as String
+      ).toSet().toList();
+      if (friendIds.isEmpty) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Сначала добавь друга, чтобы переслать ему сообщение.')),
+        );
+        return;
+      }
+      final profiles = await db.from('profiles')
+          .select('id,username,display_name,avatar_url')
+          .inFilter('id', friendIds);
+      final people = profiles.map<Map<String, dynamic>>((row) => row).toList();
+      if (!mounted) return;
+      final targetId = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: discYouSurface,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: 420,
+            child: Column(children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(18, 8, 18, 14),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Переслать другу', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                ),
+              ),
+              Expanded(child: ListView.builder(
+                itemCount: people.length,
+                itemBuilder: (context, index) {
+                  final person = people[index];
+                  final displayName = (person['display_name'] as String?)?.trim();
+                  final username = person['username'] as String? ?? 'user';
+                  final name = displayName?.isNotEmpty == true ? displayName! : '@$username';
+                  final avatar = person['avatar_url'] as String?;
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: const Color(0xFF39205F),
+                      backgroundImage: avatar == null || avatar.isEmpty ? null : NetworkImage(avatar),
+                      child: avatar == null || avatar.isEmpty
+                          ? Text(name.characters.first.toUpperCase())
+                          : null,
+                    ),
+                    title: Text(name),
+                    subtitle: Text('@$username'),
+                    onTap: () => Navigator.pop(sheetContext, person['id'] as String),
+                  );
+                },
+              )),
+            ]),
+          ),
+        ),
+      );
+      if (!mounted || targetId == null) return;
+      final first = user.id.compareTo(targetId) < 0 ? user.id : targetId;
+      final second = user.id.compareTo(targetId) < 0 ? targetId : user.id;
+      var conversation = await db.from('direct_conversations')
+          .select('id')
+          .eq('user_one', first)
+          .eq('user_two', second)
+          .maybeSingle();
+      if (conversation == null) {
+        conversation = await db.from('direct_conversations').insert({
+          'user_one': first,
+          'user_two': second,
+          'created_by': user.id,
+        }).select('id').single();
+      }
+      final conversationId = conversation['id'] as String;
+      final originalContent = message['content'] as String? ?? '';
+      var forwardedContent = originalContent;
+      final isPhoto = originalContent.startsWith('photo:');
+      final isVideo = originalContent.startsWith('video:');
+      final isAudio = originalContent.startsWith('audio:');
+      final isFile = originalContent.startsWith('file:');
+      if (isPhoto || isVideo || isAudio || isFile) {
+        final prefix = isPhoto ? 'photo' : isVideo ? 'video' : isAudio ? 'audio' : 'file';
+        final bucket = isPhoto ? 'direct-chat-images' : 'direct-chat-media';
+        final rawParts = originalContent.substring(isPhoto ? 6 : isVideo || isAudio ? 6 : 5).split('|');
+        final sourcePath = rawParts.first;
+        final fileName = rawParts.length > 1 ? rawParts[1] : sourcePath.split('/').last;
+        final extension = fileName.split('.').last.toLowerCase();
+        const mimeTypes = {
+          'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+          'webp': 'image/webp', 'gif': 'image/gif',
+          'mp4': 'video/mp4', 'mov': 'video/quicktime', 'webm': 'video/webm',
+          'm4a': 'audio/mp4', 'pdf': 'application/pdf', 'txt': 'text/plain',
+          'csv': 'text/csv', 'md': 'text/markdown', 'json': 'application/json',
+          'zip': 'application/zip', 'rtf': 'application/rtf',
+          'doc': 'application/msword', 'xls': 'application/vnd.ms-excel',
+          'ppt': 'application/vnd.ms-powerpoint',
+          'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        };
+        final mimeType = mimeTypes[extension];
+        if (mimeType == null) throw Exception('Нельзя переслать этот тип файла.');
+        final bytes = await db.storage.from(bucket).download(sourcePath);
+        final newPath = '$conversationId/${user.id}/${DateTime.now().microsecondsSinceEpoch}_$fileName';
+        await db.storage.from(bucket).uploadBinary(
+          newPath, bytes, fileOptions: FileOptions(contentType: mimeType),
+        );
+        forwardedContent = '$prefix:$newPath${isPhoto ? '' : '|$fileName'}';
+      }
+      final inserted = await db.from('direct_messages').insert({
+        'conversation_id': conversationId,
+        'sender_id': user.id,
+        'content': forwardedContent,
+      }).select('id').single();
+      await _sendPushNotification({'type': 'message', 'message_id': inserted['id']});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Сообщение переслано.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось переслать сообщение: $error')),
+      );
+    }
+  }
+
   Future<void> _showMessageActions(Map<String, dynamic> message, bool mine) async {
     final content = message['content'] as String? ?? '';
     final action = await showModalBottomSheet<String>(
@@ -3464,6 +3595,11 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             leading: const Icon(Icons.add_reaction_outlined, color: discYouPurple),
             title: const Text('Добавить реакцию'),
             onTap: () => Navigator.pop(sheetContext, 'react'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.forward_rounded, color: discYouPurple),
+            title: const Text('Переслать'),
+            onTap: () => Navigator.pop(sheetContext, 'forward'),
           ),
           if (mine && !content.startsWith('photo:') && !content.startsWith('video:') && !content.startsWith('audio:') && !content.startsWith('file:'))
             ListTile(
@@ -3502,6 +3638,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             const SnackBar(content: Text('Сообщение скопировано.')),
           );
         }
+        break;
+      case 'forward':
+        await _forwardMessage(message);
         break;
       case 'react':
         final emoji = await showModalBottomSheet<String>(
