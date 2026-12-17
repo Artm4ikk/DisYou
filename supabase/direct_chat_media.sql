@@ -10,11 +10,17 @@ values (
     'video/webm',
     'application/pdf',
     'text/plain',
+    'text/csv',
+    'text/markdown',
+    'application/json',
     'application/zip',
+    'application/rtf',
+    'application/msword',
+    'application/vnd.ms-excel',
+    'application/vnd.ms-powerpoint',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'application/msword',
-    'application/vnd.ms-excel'
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation'
   ]::text[]
 )
 on conflict (id) do update
