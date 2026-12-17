@@ -2651,6 +2651,15 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 4,
+        actions: [
+          IconButton(
+            tooltip: 'Войти в голосовую комнату',
+            onPressed: _joiningVoice ? null : _joinVoiceRoom,
+            icon: _joiningVoice
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.headset_mic_rounded),
+          ),
+        ],
         title: Row(
           children: [
             Container(
