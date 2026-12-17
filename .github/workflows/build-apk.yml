@@ -288,6 +288,9 @@ jobs:
       - name: Generate Android launcher icons
         run: dart run flutter_launcher_icons
 
+      - name: Validate Android Kotlin call service
+        run: cd android && ./gradlew :app:compileDebugKotlin
+
       - name: Normalize generated Dart import order
         run: |
           /usr/bin/python3 - <<'PY'
