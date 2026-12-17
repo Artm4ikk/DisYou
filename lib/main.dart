@@ -3311,7 +3311,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           : content.startsWith('video:')
               ? 'Видео'
               : content.startsWith('file:')
-                  ? 'Файл'
+                  ? (content.substring(5).split('|').length > 1
+                      ? 'Файл: ${content.substring(5).split('|')[1]}'
+                      : 'Файл')
                   : content;
       _messageController.clear();
     });
@@ -3773,7 +3775,7 @@ class _DirectMessageContent extends StatelessWidget {
               child: Center(child: CircularProgressIndicator()),
             );
           }
-          if (isVideo) return _DirectVideoPlayer(url: snapshot.data!);
+          if (isVideo) return _DirectVideoPlayer(key: ValueKey(snapshot.data!), url: snapshot.data!);
           return _DirectFileAttachment(url: snapshot.data!, fileName: fileName);
         },
       );
