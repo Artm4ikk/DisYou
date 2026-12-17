@@ -51,7 +51,7 @@ Deno.serve(async (req: Request) => {
       const roomName = "discyou-voice-" + channel.id;
       const voiceToken = new AccessToken(apiKey, apiSecret, {
         identity: userData.user.id,
-        ttl: "8h",
+        ttl: "15m",
       });
       voiceToken.addGrant({
         roomJoin: true,
