@@ -2455,6 +2455,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
   late final Stream<List<Map<String, dynamic>>> _typingStream;
   Timer? _typingClearTimer;
   DateTime? _lastTypingSentAt;
+  Map<String, String> _customEmojiUrls = {};
 
   @override
   void initState() {
@@ -2469,6 +2470,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
     _typingStream = Supabase.instance.client.from('channel_typing_indicators')
       .stream(primaryKey: ['channel_id', 'user_id'])
       .eq('channel_id', widget.channelId);
+    _loadCommunityEmojis();
   }
 
   @override
@@ -2479,6 +2481,30 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
     super.dispose();
   }
 
+
+  Future<void> _loadCommunityEmojis() async {
+    final db = Supabase.instance.client;
+    try {
+      final rows = await db.from('community_emojis')
+          .select('shortcode,storage_path')
+          .eq('community_id', widget.communityId);
+      final urls = <String, String>{};
+      for (final row in rows) {
+        try {
+          final url = await db.storage.from('community-emojis').createSignedUrl(
+            row['storage_path'] as String,
+            24 * 60 * 60,
+          );
+          urls[row['shortcode'] as String] = url;
+        } catch (error) {
+          debugPrint('Custom emoji URL failed: $error');
+        }
+      }
+      if (mounted) setState(() => _customEmojiUrls = urls);
+    } catch (error) {
+      debugPrint('Community emoji load failed: $error');
+    }
+  }
 
   void _onChannelTypingChanged(String value) {
     if (value.trim().isEmpty) {
@@ -2676,10 +2702,18 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
           builder: (sheetContext) => SafeArea(child: Padding(
             padding: const EdgeInsets.all(18),
             child: Wrap(alignment: WrapAlignment.spaceEvenly, spacing: 12,
-              children: ['💜','❤️','😂','🔥','👍','👎','😮','😢'].map((value) =>
-                IconButton(iconSize: 28, onPressed: () => Navigator.pop(sheetContext, value),
-                  icon: Text(value, style: const TextStyle(fontSize: 25))),
-              ).toList(),
+              children: [
+                ...['💜','❤️','😂','🔥','👍','👎','😮','😢'].map((value) =>
+                  IconButton(iconSize: 28, onPressed: () => Navigator.pop(sheetContext, value),
+                    icon: Text(value, style: const TextStyle(fontSize: 25))),
+                ),
+                ..._customEmojiUrls.entries.map((entry) => IconButton(
+                  tooltip: ':${entry.key}:',
+                  onPressed: () => Navigator.pop(sheetContext, ':${entry.key}:'),
+                  icon: Image.network(entry.value, width: 28, height: 28,
+                    errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
+                )),
+              ],
             ),
           )),
         );
@@ -2844,13 +2878,26 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                               if (reactionCounts.isNotEmpty) ...[
                                 const SizedBox(height: 7),
                                 Wrap(spacing: 5, runSpacing: 4,
-                                  children: reactionCounts.entries.map((entry) => ActionChip(
-                                    visualDensity: VisualDensity.compact,
-                                    label: Text('${entry.key} ${entry.value}', style: const TextStyle(fontSize: 11)),
-                                    onPressed: () => _toggleReaction(messageId, entry.key),
-                                    backgroundColor: discYouPurple.withOpacity(0.18),
-                                    side: BorderSide(color: discYouPurple.withOpacity(0.25)),
-                                  )).toList(),
+                                  children: reactionCounts.entries.map((entry) {
+                                    final shortcode = entry.key.startsWith(':') && entry.key.endsWith(':')
+                                        ? entry.key.substring(1, entry.key.length - 1)
+                                        : null;
+                                    final imageUrl = shortcode == null ? null : _customEmojiUrls[shortcode];
+                                    return ActionChip(
+                                      visualDensity: VisualDensity.compact,
+                                      label: imageUrl == null
+                                          ? Text('${entry.key} ${entry.value}', style: const TextStyle(fontSize: 11))
+                                          : Row(mainAxisSize: MainAxisSize.min, children: [
+                                              Image.network(imageUrl, width: 18, height: 18,
+                                                errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, size: 16)),
+                                              const SizedBox(width: 4),
+                                              Text('${entry.value}', style: const TextStyle(fontSize: 11)),
+                                            ]),
+                                      onPressed: () => _toggleReaction(messageId, entry.key),
+                                      backgroundColor: discYouPurple.withOpacity(0.18),
+                                      side: BorderSide(color: discYouPurple.withOpacity(0.25)),
+                                    );
+                                  }).toList(),
                                 ),
                               ],
                               const SizedBox(height: 4),
