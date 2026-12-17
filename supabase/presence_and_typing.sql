@@ -70,7 +70,14 @@ with check (
 drop policy if exists "Users can update their own typing indicator" on public.typing_indicators;
 create policy "Users can update their own typing indicator"
 on public.typing_indicators for update to authenticated
-using (user_id = (select auth.uid()))
+using (
+  user_id = (select auth.uid())
+  and exists (
+    select 1 from public.direct_conversations c
+    where c.id = typing_indicators.conversation_id
+      and (select auth.uid()) in (c.user_one, c.user_two)
+  )
+)
 with check (
   user_id = (select auth.uid())
   and exists (
