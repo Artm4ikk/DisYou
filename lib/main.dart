@@ -11,7 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:record/record.dart';
 import 'package:audioplayers/audioplayers.dart';
-import 'package:video_player/video_player.dart';
+import 'package:video_player/video_player.dart' hide VideoTrack;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
@@ -5027,7 +5027,6 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
                           active: _muted,
                           onTap: _ending ? null : _toggleMute,
                         ),
-                        _CallControl(
                         _CallControl(
                           icon: _cameraEnabled ? Icons.videocam_rounded : Icons.videocam_off_rounded,
                           label: _cameraEnabled ? 'Камера' : 'Включить камеру',
