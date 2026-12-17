@@ -47,11 +47,12 @@ Run the SQL files in this order in Supabase Dashboard -> SQL Editor:
 9. `supabase/presence_and_typing.sql`
 10. `supabase/private_channels.sql`
 11. `supabase/community_emojis.sql`
-12. `supabase/channel_typing.sql`
-13. `supabase/video_calls.sql`
-14. `supabase/user_cloud.sql`
-15. `supabase/anti_spam.sql`
-16. `supabase/chat_wallpapers.sql`
+12. `supabase/channel_media.sql`
+13. `supabase/channel_typing.sql`
+14. `supabase/video_calls.sql`
+15. `supabase/user_cloud.sql`
+16. `supabase/anti_spam.sql`
+17. `supabase/chat_wallpapers.sql`
 
 Some later-stage integrations also require Edge Functions and provider configuration. Do not run the scripts against a production database without reviewing the target project first.
 
@@ -71,7 +72,7 @@ Email confirmation may be enabled in Supabase Auth. Phone registration requires 
 
 - Voice recording and playback are implemented in direct chats; device testing is still required.
 - Community voice rooms support optional video; one-to-one and group calls still need real-device testing.
-- Community-channel media attachments are still future work.
+
 - Friend presence and typing indicators in direct chats and channels are implemented; multi-device and real-network behavior still needs end-to-end testing.
 - Secret chats, AI-assisted moderation and DiscYou Plus remain planned.
 - One-to-one audio/video calls need real-device testing with the deployed LiveKit token function.
