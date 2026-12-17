@@ -2282,6 +2282,8 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
         'content': text,
       });
       _messageController.clear();
+      setState(() => _replyTo = null);
+      _handleTyping('');
     } catch (error) {
       debugPrint('Message send failed: $error');
       if (mounted) {
@@ -2339,6 +2341,9 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                 if (!snapshot.hasData) return const Center(
                   child: CircularProgressIndicator());
                 final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(b['created_at'] as String).compareTo(DateTime.parse(a['created_at'] as String)));
+                if(messages.any((m)=>m['sender_id']!=Supabase.instance.client.auth.currentUser?.id&&m['read_at']==null)){
+                  WidgetsBinding.instance.addPostFrameCallback((_) { if(mounted) Supabase.instance.client.rpc('mark_direct_messages_read',params:{'p_conversation_id':widget.conversationId}); });
+                }
                 if (messages.isEmpty) return const Center(
                   child: Text('Пока нет сообщений. Начни разговор!'));
                 return ListView.builder(
@@ -2961,7 +2966,11 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   bool _initialMessageSnapshotLoaded = false;
   String? _lastObservedMessageId;
   final ImagePicker _imagePicker = ImagePicker();
+  Map<String, dynamic>? _replyTo;
+  Timer? _typingDebounce;
+  Timer? _typingExpiry;
   late final Stream<List<Map<String, dynamic>>> _messageStream;
+  late final Stream<List<Map<String, dynamic>>> _typingStream;
 
   @override
   void initState() {
@@ -2971,6 +2980,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         .stream(primaryKey: ['id'])
         .eq('conversation_id', widget.conversationId)
         .order('created_at', ascending: false);
+    _typingStream = Supabase.instance.client.from('typing_indicators')
+        .stream(primaryKey: ['conversation_id', 'user_id'])
+        .eq('conversation_id', widget.conversationId);
   }
 
   @override
@@ -2978,6 +2990,11 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     if (_activeDirectConversationId == widget.conversationId) {
       _activeDirectConversationId = null;
     }
+    _typingDebounce?.cancel();
+    _typingExpiry?.cancel();
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId != null) unawaited(Supabase.instance.client.from('typing_indicators')
+      .delete().eq('conversation_id', widget.conversationId).eq('user_id', userId));
     _messageController.dispose();
     unawaited(_voiceRecorder.dispose());
     super.dispose();
@@ -3070,6 +3087,95 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   }
 
 
+
+  Future<void> _sendVideo() async {
+    if (_sendingImage || _sending || _recordingVoice || _sendingVoice) return;
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final picked = await _imagePicker.pickVideo(source: ImageSource.gallery, maxDuration: const Duration(minutes: 2));
+      if (picked == null || !mounted) return;
+      final ext = picked.name.split('.').last.toLowerCase();
+      const types = {'mp4':'video/mp4','mov':'video/quicktime','webm':'video/webm'};
+      final mime = types[ext];
+      if (mime == null) throw Exception('Поддерживаются MP4, MOV и WEBM.');
+      final file = File(picked.path);
+      if (await file.length() > 50 * 1024 * 1024) throw Exception('Видео должно быть меньше 50 МБ.');
+      setState(() => _sendingImage = true);
+      final path = '${widget.conversationId}/${user.id}/video_${DateTime.now().microsecondsSinceEpoch}.$ext';
+      await Supabase.instance.client.storage.from('direct-chat-images').upload(path,file,fileOptions:FileOptions(contentType:mime));
+      final row = await Supabase.instance.client.from('direct_messages').insert({
+        'conversation_id':widget.conversationId,'sender_id':user.id,'content':'video:$path',
+      }).select('id').single();
+      await _sendPushNotification({'type':'message','message_id':row['id']});
+    } catch(e) {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Не удалось отправить видео: $e')));
+    } finally { if(mounted) setState(()=>_sendingImage=false); }
+  }
+
+  void _handleTyping(String value) {
+    _typingDebounce?.cancel(); _typingExpiry?.cancel();
+    final uid=Supabase.instance.client.auth.currentUser?.id;
+    if(uid==null)return;
+    if(value.trim().isEmpty){
+      unawaited(Supabase.instance.client.from('typing_indicators').delete().eq('conversation_id',widget.conversationId).eq('user_id',uid));
+      return;
+    }
+    _typingDebounce=Timer(const Duration(milliseconds:450),() async {
+      try {
+        await Supabase.instance.client.from('typing_indicators').upsert({
+          'conversation_id':widget.conversationId,'user_id':uid,'last_typed_at':DateTime.now().toUtc().toIso8601String()
+        },onConflict:'conversation_id,user_id');
+        _typingExpiry=Timer(const Duration(seconds:5),()=>unawaited(Supabase.instance.client.from('typing_indicators').delete().eq('conversation_id',widget.conversationId).eq('user_id',uid)));
+      } catch(e){debugPrint('Typing update failed: $e');}
+    });
+  }
+
+  Future<void> _reactToMessage(String id,String emoji) async {
+    final db=Supabase.instance.client; final uid=db.auth.currentUser?.id; if(uid==null)return;
+    final old=await db.from('message_reactions').select('id').eq('direct_message_id',id).eq('user_id',uid).eq('emoji',emoji).maybeSingle();
+    if(old!=null){await db.from('message_reactions').delete().eq('id',old['id']);}
+    else{await db.from('message_reactions').insert({'direct_message_id':id,'user_id':uid,'emoji':emoji});}
+  }
+
+  Future<void> _editDirectMessage(Map<String,dynamic> message) async {
+    final ctl=TextEditingController(text:message['content'] as String? ?? '');
+    final value=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('Редактировать сообщение'),content:TextField(controller:ctl,maxLines:4,maxLength:4000),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Отмена')),
+      FilledButton(onPressed:()=>Navigator.pop(ctx,ctl.text.trim()),child:const Text('Сохранить'))]));
+    ctl.dispose(); if(value==null||value.isEmpty||!mounted)return;
+    await Supabase.instance.client.from('direct_messages').update({'content':value,'edited_at':DateTime.now().toUtc().toIso8601String()}).eq('id',message['id']);
+  }
+
+  Future<void> _showMessageActions(Map<String,dynamic> message,bool mine) async {
+    final id=message['id'] as String; final content=message['content'] as String? ?? '';
+    final action=await showModalBottomSheet<String>(context:context,backgroundColor:discYouSurface,builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      ListTile(leading:const Icon(Icons.reply),title:const Text('Ответить'),onTap:()=>Navigator.pop(ctx,'reply')),
+      ListTile(leading:const Icon(Icons.add_reaction_outlined),title:const Text('Реакция'),onTap:()=>Navigator.pop(ctx,'react')),
+      if(mine&&!content.startsWith('photo:')&&!content.startsWith('video:')&&!content.startsWith('voice:'))
+        ListTile(leading:const Icon(Icons.edit),title:const Text('Редактировать'),onTap:()=>Navigator.pop(ctx,'edit')),
+      if(mine) ListTile(leading:const Icon(Icons.delete_outline,color:Colors.redAccent),title:const Text('Удалить',style:TextStyle(color:Colors.redAccent)),onTap:()=>Navigator.pop(ctx,'delete')),
+      ListTile(leading:const Icon(Icons.copy),title:const Text('Копировать'),onTap:()=>Navigator.pop(ctx,'copy')),
+    ])));
+    if(!mounted||action==null)return;
+    if(action=='reply')setState(()=>_replyTo={'id':id,'content':content});
+    if(action=='edit')await _editDirectMessage(message);
+    if(action=='copy')await Clipboard.setData(ClipboardData(text:content));
+    if(action=='react'){
+      final emoji=await showModalBottomSheet<String>(context:context,builder:(ctx)=>SafeArea(child:Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:
+        ['❤️','😂','👍','😮','😢','🔥'].map((e)=>IconButton(onPressed:()=>Navigator.pop(ctx,e),icon:Text(e,style:const TextStyle(fontSize:26)))).toList())));
+      if(emoji!=null)await _reactToMessage(id,emoji);
+    }
+    if(action=='delete'){
+      final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Удалить сообщение?'),
+        content:const Text('Сообщение удалится у обоих участников.'),actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Отмена')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Удалить'))]));
+      if(yes==true)await Supabase.instance.client.from('direct_messages').delete().eq('id',id);
+    }
+  }
+
   Future<void> _toggleVoiceRecording() async {
     if (_sendingVoice || _sending || _sendingImage) return;
     if (!_recordingVoice) {
@@ -3149,9 +3255,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     setState(() => _sending = true);
     try {
       final inserted = await Supabase.instance.client.from('direct_messages').insert({
-        'conversation_id': widget.conversationId,
-        'sender_id': user.id,
-        'content': content,
+        'conversation_id': widget.conversationId,'sender_id': user.id,'content': content,
+        if (_replyTo != null) 'reply_to_id': _replyTo!['id'],
       }).select('id').single();
       await _sendPushNotification({'type': 'message', 'message_id': inserted['id']});
       _messageController.clear();
@@ -3191,7 +3296,12 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             children: [
               Text(widget.otherName, maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-              const Text('Личный чат', style: TextStyle(fontSize: 11, color: Colors.white54)),
+              StreamBuilder<List<Map<String,dynamic>>>(stream:_typingStream,builder:(context,snapshot){
+                final me=Supabase.instance.client.auth.currentUser?.id;
+                final active=(snapshot.data??[]).any((row)=>row['user_id']!=me &&
+                  (DateTime.tryParse(row['last_typed_at'] as String? ?? '')?.isAfter(DateTime.now().toUtc().subtract(const Duration(seconds:6)))??false));
+                return Text(active?'печатает…':'Личный чат',style:TextStyle(fontSize:11,color:active?discYouPurple:Colors.white54));
+              }),
             ],
           )),
         ]),
@@ -3238,16 +3348,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                   return Align(
                     alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                     child: GestureDetector(
-                      onLongPress: () async {
-                        final content = message['content'] as String;
-                        if (content.startsWith('photo:') || content.startsWith('voice:')) return;
-                        await Clipboard.setData(ClipboardData(text: content));
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Сообщение скопировано')),
-                          );
-                        }
-                      },
+                      onLongPress: () => _showMessageActions(message, mine),
                       child: Container(
                         constraints: const BoxConstraints(maxWidth: 320),
                         margin: const EdgeInsets.only(bottom: 10),
@@ -3271,9 +3372,19 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if(message['reply_to_id']!=null) const Align(alignment:Alignment.centerLeft,child:Text('↪ Ответ на сообщение',style:TextStyle(fontSize:10,color:Colors.white70))),
                             _DirectMessageContent(content: message['content'] as String),
-                            const SizedBox(height: 4),
-                            Text(timeLabel, style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                            if(message['edited_at']!=null) const Align(alignment:Alignment.centerRight,child:Text('изменено',style:TextStyle(fontSize:9,color:Colors.white54))),
+                            StreamBuilder<List<Map<String,dynamic>>>(stream:Supabase.instance.client.from('message_reactions').stream(primaryKey:['id']).eq('direct_message_id',message['id'] as String),builder:(context,rs){
+                              final map=<String,int>{}; for(final row in rs.data??[]){final e=row['emoji'] as String;map[e]=(map[e]??0)+1;}
+                              if(map.isEmpty)return const SizedBox.shrink();
+                              return Align(alignment:Alignment.centerLeft,child:Wrap(spacing:4,children:map.entries.map((e)=>Chip(label:Text('${e.key} ${e.value}',style:const TextStyle(fontSize:11)),visualDensity:VisualDensity.compact,padding:EdgeInsets.zero)).toList()));
+                            }),
+                            const SizedBox(height:4),
+                            Row(mainAxisSize:MainAxisSize.min,children:[
+                              Text(timeLabel,style:const TextStyle(fontSize:10,color:Colors.white54)),
+                              if(mine)...[const SizedBox(width:4),Icon(message['read_at']!=null?Icons.done_all:message['delivered_at']!=null?Icons.done_all:Icons.done,size:14,color:message['read_at']!=null?const Color(0xFFB88CFF):Colors.white54)]
+                            ]),
                           ],
                         ),
                       ),
@@ -3289,6 +3400,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
             child: Row(children: [
+              PopupMenuButton<String>(tooltip:'Вложения',icon:const Icon(Icons.add_circle_outline,color:discYouPurple),
+                onSelected:(v)=>v=='photo'?_sendImage():_sendVideo(),
+                itemBuilder:(_)=>const [PopupMenuItem(value:'photo',child:Text('Фото')),PopupMenuItem(value:'video',child:Text('Видео'))]),
               IconButton(
                 tooltip: 'Отправить фотографию',
                 onPressed: (_sendingImage || _sending || _recordingVoice || _sendingVoice) ? null : _sendImage,
@@ -3296,16 +3410,22 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.image_rounded, color: discYouPurple),
               ),
-              Expanded(child: TextField(
+              Expanded(child: Column(mainAxisSize:MainAxisSize.min,children:[
+                if(_replyTo!=null) Container(width:double.infinity,margin:const EdgeInsets.only(bottom:5),padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),
+                  decoration:BoxDecoration(color:discYouSurface,borderRadius:BorderRadius.circular(10)),
+                  child:Row(children:[const Icon(Icons.reply,color:discYouPurple,size:16),const SizedBox(width:6),
+                    Expanded(child:Text((_replyTo!['content'] as String).replaceFirst(RegExp(r'^(photo|video|voice):'),'Вложение: '),maxLines:1,overflow:TextOverflow.ellipsis)),
+                    IconButton(onPressed:()=>setState(()=>_replyTo=null),icon:const Icon(Icons.close,size:16),padding:EdgeInsets.zero,constraints:const BoxConstraints())])),
+                TextField(
                 enabled: !_recordingVoice && !_sendingVoice,
-                onChanged: (_) => setState(() {}),
+                onChanged: (value) { setState(() {}); _handleTyping(value); },
                 controller: _messageController,
                 minLines: 1,
                 maxLines: 4,
                 maxLength: 4000,
                 decoration: const InputDecoration(hintText: 'Написать сообщение…', counterText: ''),
                 onSubmitted: (_) => _sendMessage(),
-              )),
+              )])),
               const SizedBox(width: 8),
               if (_recordingVoice || (_messageController.text.trim().isEmpty && !_sendingVoice))
                 IconButton.filled(
