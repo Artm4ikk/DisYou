@@ -1911,103 +1911,271 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
           }
           if (snapshot.hasError) {
             return Center(
-              child: Text('Ошибка загрузки каналов: ${snapshot.error}'),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off_rounded, size: 42, color: Colors.white54),
+                    const SizedBox(height: 12),
+                    const Text('Не удалось загрузить каналы'),
+                    const SizedBox(height: 8),
+                    Text(snapshot.error.toString(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                    TextButton.icon(
+                      onPressed: () => setState(() {
+                        _channels = _loadChannels();
+                        _members = _loadMembers();
+                      }),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Повторить'),
+                    ),
+                  ],
+                ),
+              ),
             );
           }
           final channels = snapshot.data ?? [];
-          if (channels.isEmpty) {
-            return const Center(
-              child: Text('Каналов пока нет. Нажми +, чтобы создать первый.'),
-            );
-          }
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              FutureBuilder<List<Map<String, dynamic>>>(
-                future: _members,
-                builder: (context, memberSnapshot) {
-                  if (memberSnapshot.connectionState == ConnectionState.waiting) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: LinearProgressIndicator(),
-                    );
-                  }
-                  if (memberSnapshot.hasError) {
-                    return ListTile(
-                      leading: const Icon(Icons.people_outline),
-                      title: const Text('Участники'),
-                      subtitle: Text('Не удалось загрузить: ${memberSnapshot.error}'),
-                      trailing: IconButton(
-                        tooltip: 'Повторить',
-                        onPressed: () => setState(() => _members = _loadMembers()),
-                        icon: const Icon(Icons.refresh),
+          return RefreshIndicator(
+            onRefresh: () async {
+              setState(() {
+                _channels = _loadChannels();
+                _members = _loadMembers();
+              });
+              await Future.wait([_channels, _members]);
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF482477), Color(0xFF211536), Color(0xFF171320)],
+                    ),
+                    border: Border.all(color: discYouPurple.withValues(alpha: 0.35)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: const Icon(Icons.groups_rounded, size: 32, color: Color(0xFFE6D5FF)),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(widget.communityName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 5),
+                            const Text('Пространство для общения и общих интересов',
+                              style: TextStyle(color: Colors.white70, fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    const Icon(Icons.forum_rounded, color: Color(0xFFC7A6FF), size: 19),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('КАНАЛЫ',
+                        style: TextStyle(color: Color(0xFFC7A6FF), fontWeight: FontWeight.bold, letterSpacing: 1.3)),
+                    ),
+                    Text('${channels.length}',
+                      style: const TextStyle(color: Colors.white54, fontWeight: FontWeight.w600)),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Создать канал',
+                      onPressed: _creating ? null : _showCreateChannelDialog,
+                      icon: const Icon(Icons.add_circle_outline_rounded, color: Color(0xFFD8BFFF)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (channels.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                    decoration: BoxDecoration(
+                      color: discYouSurface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+                    ),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.tag_rounded, size: 36, color: Color(0xFFC7A6FF)),
+                        const SizedBox(height: 10),
+                        const Text('Пока нет каналов',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        const SizedBox(height: 5),
+                        const Text('Создай первый канал, чтобы участники могли начать общаться.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white54, fontSize: 12)),
+                        const SizedBox(height: 14),
+                        FilledButton.icon(
+                          onPressed: _creating ? null : _showCreateChannelDialog,
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('Создать канал'),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  ...channels.map((channel) {
+                    final name = channel['name'] as String? ?? 'Канал';
+                    final description = (channel['description'] as String?) ?? '';
+                    return Card(
+                      color: discYouSurface,
+                      elevation: 0,
+                      margin: const EdgeInsets.only(bottom: 9),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+                      ),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                        leading: Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF39205F),
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: const Icon(Icons.tag_rounded, color: Color(0xFFD8BFFF)),
+                        ),
+                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text(
+                          description.isEmpty ? 'Общий текстовый канал' : description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white54, fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => ChannelChatScreen(
+                            channelId: channel['id'] as String,
+                            channelName: name,
+                          ),
+                        )),
                       ),
                     );
-                  }
-                  final members = memberSnapshot.data ?? [];
-                  final currentUserId = Supabase.instance.client.auth.currentUser?.id;
-                  final currentMember = members.where((m) => m['user_id'] == currentUserId).toList();
-                  final myRole = currentMember.isEmpty ? null : currentMember.first['role'] as String?;
-                  return ExpansionTile(
-                    initiallyExpanded: true,
-                    leading: const Icon(Icons.people_alt_rounded, color: discYouPurple),
-                    title: Text('Участники (${members.length})'),
-                    children: members.map((member) {
-                      final profile = member['profile'] as Map<String, dynamic>;
-                      final username = profile['username'] as String?;
-                      final displayName = profile['display_name'] as String?;
-                      final title = (displayName != null && displayName.isNotEmpty)
-                        ? displayName
-                        : (username != null ? '@$username' : 'Пользователь');
-                      final role = member['role'] as String? ?? 'member';
-                      final roleLabel = role == 'owner' ? 'Владелец'
-                        : role == 'moderator' ? 'Модератор' : 'Участник';
-                      final avatarUrl = profile['avatar_url'] as String?;
-                      final canRemove = currentUserId != null
-                        && member['user_id'] != currentUserId
-                        && role != 'owner'
-                        && (myRole == 'owner' || (myRole == 'moderator' && role == 'member'));
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty
-                            ? NetworkImage(avatarUrl) : null,
-                          child: avatarUrl == null || avatarUrl.isEmpty
-                            ? const Icon(Icons.person_outline) : null,
-                        ),
-                        title: Text(title),
-                        subtitle: Text(username == null ? roleLabel : '@$username · $roleLabel'),
-                        trailing: canRemove ? IconButton(
-                          tooltip: 'Удалить участника',
-                          onPressed: () => _removeMember(member['user_id'] as String, title),
-                          icon: const Icon(Icons.person_remove_alt_1_rounded, color: Colors.redAccent),
-                        ) : null,
-                      );
-                    }).toList(),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'ТЕКСТОВЫЕ КАНАЛЫ',
-                style: TextStyle(
-                  color: Color(0xFFC7A6FF),
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
+                  }),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    const Icon(Icons.people_alt_rounded, color: Color(0xFFC7A6FF), size: 19),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('УЧАСТНИКИ',
+                        style: TextStyle(color: Color(0xFFC7A6FF), fontWeight: FontWeight.bold, letterSpacing: 1.3)),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Добавить участника',
+                      onPressed: _showAddMemberDialog,
+                      icon: const Icon(Icons.person_add_alt_1_rounded, color: Color(0xFFD8BFFF)),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 10),
-              ...channels.map((channel) => ListTile(
-                leading: const Icon(Icons.tag, color: discYouPurple),
-                title: Text(channel['name'] as String),
-                subtitle: Text((channel['description'] as String?) ?? ''),
-                onTap: () => Navigator.push(context, MaterialPageRoute(
-                  builder: (_) => ChannelChatScreen(
-                    channelId: channel['id'] as String,
-                    channelName: channel['name'] as String,
-                  ),
-                )),
-              )),
-            ],
+                const SizedBox(height: 4),
+                FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _members,
+                  builder: (context, memberSnapshot) {
+                    if (memberSnapshot.connectionState == ConnectionState.waiting) {
+                      return const Padding(
+                        padding: EdgeInsets.all(18),
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+                    if (memberSnapshot.hasError) {
+                      return Card(
+                        color: discYouSurface,
+                        child: ListTile(
+                          leading: const Icon(Icons.people_outline),
+                          title: const Text('Не удалось загрузить участников'),
+                          trailing: IconButton(
+                            tooltip: 'Повторить',
+                            onPressed: () => setState(() => _members = _loadMembers()),
+                            icon: const Icon(Icons.refresh_rounded),
+                          ),
+                        ),
+                      );
+                    }
+                    final members = memberSnapshot.data ?? [];
+                    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+                    final currentMember = members.where((m) => m['user_id'] == currentUserId).toList();
+                    final myRole = currentMember.isEmpty ? null : currentMember.first['role'] as String?;
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: discYouSurface,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                      ),
+                      child: ExpansionTile(
+                        initiallyExpanded: true,
+                        shape: const RoundedRectangleBorder(),
+                        collapsedShape: const RoundedRectangleBorder(),
+                        leading: const Icon(Icons.people_alt_rounded, color: Color(0xFFD8BFFF)),
+                        title: Text('Все участники · ${members.length}',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: const Text('Состав сообщества',
+                          style: TextStyle(color: Colors.white54, fontSize: 11)),
+                        children: members.map((member) {
+                          final profile = member['profile'] as Map<String, dynamic>;
+                          final username = profile['username'] as String?;
+                          final displayName = profile['display_name'] as String?;
+                          final title = (displayName != null && displayName.isNotEmpty)
+                            ? displayName : (username != null ? '@$username' : 'Пользователь');
+                          final role = member['role'] as String? ?? 'member';
+                          final roleLabel = role == 'owner' ? 'Владелец'
+                            : role == 'moderator' ? 'Модератор' : 'Участник';
+                          final avatarUrl = profile['avatar_url'] as String?;
+                          final canRemove = currentUserId != null
+                            && member['user_id'] != currentUserId
+                            && role != 'owner'
+                            && (myRole == 'owner' || (myRole == 'moderator' && role == 'member'));
+                          return ListTile(
+                            dense: true,
+                            leading: CircleAvatar(
+                              radius: 18,
+                              backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty
+                                ? NetworkImage(avatarUrl) : null,
+                              child: avatarUrl == null || avatarUrl.isEmpty
+                                ? const Icon(Icons.person_outline, size: 18) : null,
+                            ),
+                            title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            subtitle: Text(username == null ? roleLabel : '@$username · $roleLabel',
+                              style: const TextStyle(fontSize: 11, color: Colors.white54)),
+                            trailing: canRemove ? IconButton(
+                              tooltip: 'Удалить участника',
+                              onPressed: () => _removeMember(member['user_id'] as String, title),
+                              icon: const Icon(Icons.person_remove_alt_1_rounded, color: Colors.redAccent, size: 20),
+                            ) : null,
+                          );
+                        }).toList(),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
           );
         },
       ),
