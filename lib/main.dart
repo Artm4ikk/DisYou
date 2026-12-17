@@ -2861,10 +2861,39 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
   }
 }
 
-class _PresenceStatus extends StatelessWidget {
+bool isDiscYouUserOnline(DateTime? lastSeen, {DateTime? now}) {
+  if (lastSeen == null) return false;
+  return (now ?? DateTime.now().toUtc()).difference(lastSeen.toUtc()) <
+      const Duration(minutes: 2);
+}
+
+class _PresenceStatus extends StatefulWidget {
   const _PresenceStatus({required this.userId});
 
   final String userId;
+
+  @override
+  State<_PresenceStatus> createState() => _PresenceStatusState();
+}
+
+class _PresenceStatusState extends State<_PresenceStatus> {
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Refresh locally so a friend switches to offline after the 2-minute
+    // heartbeat timeout even when no further Realtime row update arrives.
+    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2872,13 +2901,12 @@ class _PresenceStatus extends StatelessWidget {
       stream: Supabase.instance.client
           .from('user_presence')
           .stream(primaryKey: ['user_id'])
-          .eq('user_id', userId),
+          .eq('user_id', widget.userId),
       builder: (context, snapshot) {
         final rows = snapshot.data ?? [];
         final raw = rows.isEmpty ? null : rows.first['last_seen_at'] as String?;
         final lastSeen = raw == null ? null : DateTime.tryParse(raw)?.toUtc();
-        final online = lastSeen != null &&
-            DateTime.now().toUtc().difference(lastSeen) < const Duration(minutes: 2);
+        final online = isDiscYouUserOnline(lastSeen);
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
