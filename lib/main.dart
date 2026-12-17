@@ -1287,21 +1287,61 @@ class _ProfileTabState extends State<_ProfileTab> {
               ]),
             ),
             const SizedBox(height: 18),
-            OutlinedButton.icon(
-              onPressed: _saving ? null : _editDisplayName,
-              icon: const Icon(Icons.badge_outlined),
-              label: const Text('Изменить имя'),
+            Card(
+              color: discYouSurface,
+              margin: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              child: Column(children: [
+                const ListTile(
+                  leading: Icon(Icons.manage_accounts_rounded, color: discYouPurple),
+                  title: Text('Личные данные', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text('Имя и уникальный адрес профиля'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.badge_outlined),
+                  title: const Text('Отображаемое имя'),
+                  subtitle: const Text('Как тебя видят другие'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _saving ? null : _editDisplayName,
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.alternate_email_rounded),
+                  title: const Text('Username'),
+                  subtitle: Text(_username),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _saving ? null : _editUsername,
+                ),
+              ]),
             ),
-            OutlinedButton.icon(
-              onPressed: _saving ? null : _editUsername,
-              icon: const Icon(Icons.alternate_email),
-              label: const Text('Изменить username'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _saving ? null : widget.onSignOut,
-              icon: const Icon(Icons.logout),
-              label: const Text('Выйти из аккаунта'),
+            const SizedBox(height: 14),
+            Card(
+              color: discYouSurface,
+              margin: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              child: ListTile(
+                leading: const Icon(Icons.lock_outline_rounded, color: discYouPurple),
+                title: const Text('Аккаунт'),
+                subtitle: const Text('Управление текущим входом'),
+                trailing: const Icon(Icons.logout_rounded),
+                onTap: _saving ? null : () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (dialogContext) => AlertDialog(
+                      backgroundColor: discYouSurface,
+                      title: const Text('Выйти из аккаунта?'),
+                      content: const Text('Для входа в DiscYou понадобится авторизация.'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(dialogContext, false),
+                          child: const Text('Отмена')),
+                        FilledButton(onPressed: () => Navigator.pop(dialogContext, true),
+                          child: const Text('Выйти')),
+                      ],
+                    ),
+                  );
+                  if (confirmed == true) await widget.onSignOut();
+                },
+              ),
             ),
           ],
         ),
@@ -1362,16 +1402,52 @@ class _HomeTabState extends State<_HomeTab> {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: discYouSurface,
         title: const Text('Новое сообщество'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: _nameController, maxLength: 64,
-              decoration: const InputDecoration(hintText: 'Название сообщества')),
-            const SizedBox(height: 12),
-            TextField(controller: _descriptionController, maxLength: 300,
-              maxLines: 3,
-              decoration: const InputDecoration(hintText: 'Описание (необязательно)')),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: discYouPurple.withOpacity(0.13),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Row(children: [
+                  Icon(Icons.groups_rounded, color: Color(0xFFD8BFFF), size: 25),
+                  SizedBox(width: 10),
+                  Expanded(child: Text(
+                    'Создай своё пространство для друзей, команды или сообщества по интересам.',
+                    style: TextStyle(color: Colors.white70, height: 1.35),
+                  )),
+                ]),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _nameController,
+                maxLength: 64,
+                decoration: const InputDecoration(
+                  labelText: 'Название сообщества',
+                  hintText: 'Например, Game Squad',
+                  prefixIcon: Icon(Icons.drive_file_rename_outline),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _descriptionController,
+                maxLength: 500,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Описание',
+                  hintText: 'Расскажи, о чём это сообщество',
+                  prefixIcon: Icon(Icons.notes_rounded),
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const Text('После создания появится главный канал #general.',
+                style: TextStyle(color: Colors.white54, fontSize: 12)),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false),
