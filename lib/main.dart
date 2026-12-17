@@ -3036,7 +3036,7 @@ class _CommunityVoiceRoomScreenState extends State<_CommunityVoiceRoomScreen> {
                   _CallControl(
                     icon: Icons.call_end_rounded,
                     label: 'Выйти',
-                    danger: true,
+                    active: false,
                     onTap: () => Navigator.pop(context),
                   ),
                 ],
