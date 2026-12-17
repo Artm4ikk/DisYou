@@ -3991,7 +3991,7 @@ class _DirectAudioMessageState extends State<_DirectAudioMessage> {
 }
 
 class _DirectVideoPlayer extends StatefulWidget {
-  const _DirectVideoPlayer({required this.url});
+  const _DirectVideoPlayer({super.key, required this.url});
   final String url;
 
   @override
