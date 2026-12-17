@@ -3550,6 +3550,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             ]),
           ]),
         ),
+        ),
       ]),
     );
   }
