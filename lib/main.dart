@@ -2456,6 +2456,7 @@ class ChannelChatScreen extends StatefulWidget {
 class _ChannelChatScreenState extends State<ChannelChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
+  bool _sendingAttachment = false;
   bool _joiningVoice = false;
   String? _replyToId;
   String? _replyPreview;
@@ -2602,9 +2603,77 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
     }
   }
 
+  Future<void> _sendChannelAttachment() async {
+    if (_sending || _sendingAttachment) return;
+    final db = Supabase.instance.client;
+    final user = db.auth.currentUser;
+    if (user == null) return;
+    try {
+      final file = await FilePicker.pickFile(type: FileType.any);
+      if (file == null || !mounted) return;
+      final size = file.lengthSync() ?? (await file.length()) ?? 0;
+      if (size <= 0 || size > 50 * 1024 * 1024) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Размер вложения должен быть до 50 МБ.')),
+        );
+        return;
+      }
+      final extension = (file.extension ?? '').toLowerCase();
+      const mimeTypes = {
+        'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp',
+        'mp4': 'video/mp4', 'mov': 'video/quicktime', 'webm': 'video/webm',
+        'pdf': 'application/pdf', 'txt': 'text/plain', 'csv': 'text/csv',
+        'zip': 'application/zip', 'doc': 'application/msword', 'xls': 'application/vnd.ms-excel',
+        'ppt': 'application/vnd.ms-powerpoint',
+        'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      };
+      final mimeType = mimeTypes[extension];
+      if (mimeType == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Этот тип вложения пока не поддерживается.')),
+        );
+        return;
+      }
+      setState(() => _sendingAttachment = true);
+      final bytes = await file.readAsBytes();
+      final safeName = file.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+      final path = '${widget.channelId}/${user.id}/${DateTime.now().microsecondsSinceEpoch}_$safeName';
+      final isImage = mimeType.startsWith('image/');
+      final isVideo = mimeType.startsWith('video/');
+      final messageContent = isImage
+          ? 'photo:$path'
+          : '${isVideo ? 'video' : 'file'}:$path|${file.name}';
+      await db.storage.from('channel-media').uploadBinary(
+        path, bytes, fileOptions: FileOptions(contentType: mimeType),
+      );
+      try {
+        await db.from('messages').insert({
+          'channel_id': widget.channelId,
+          'author_id': user.id,
+          'content': messageContent,
+        });
+      } catch (_) {
+        await db.storage.from('channel-media').remove([path]);
+        rethrow;
+      }
+      await _clearChannelTyping();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Вложение отправлено.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось отправить вложение: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _sendingAttachment = false);
+    }
+  }
+
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
-    if (_sending || !isValidDiscYouMessage(text)) return;
+    if (_sending || _sendingAttachment || !isValidDiscYouMessage(text)) return;
     final db = Supabase.instance.client;
     final user = db.auth.currentUser;
     if (user == null) return;
@@ -2884,7 +2953,11 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 11, color: Colors.white70)),
                                 ),
-                              Text(message['content'] as String),
+                              _DirectMessageContent(
+                                content: message['content'] as String,
+                                imageBucket: 'channel-media',
+                                mediaBucket: 'channel-media',
+                              ),
                               if (reactionCounts.isNotEmpty) ...[
                                 const SizedBox(height: 7),
                                 Wrap(spacing: 5, runSpacing: 4,
@@ -2965,6 +3038,13 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                 Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
+                  IconButton(
+                    tooltip: 'Прикрепить файл',
+                    onPressed: _sendingAttachment ? null : _sendChannelAttachment,
+                    icon: _sendingAttachment
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.attach_file_rounded, color: discYouPink),
+                  ),
                   Expanded(
                     child: TextField(
                       controller: _messageController,
@@ -2997,7 +3077,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                       minimumSize: const Size(48, 48),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
-                    onPressed: _sending ? null : _sendMessage,
+                    onPressed: (_sending || _sendingAttachment) ? null : _sendMessage,
                     icon: _sending
                       ? const SizedBox(width: 18, height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2))
