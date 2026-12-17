@@ -20,7 +20,7 @@ DiscYou is a Flutter community and messaging app built with Supabase.
 - Custom community emoji uploaded by owners and moderators, available in channel reactions.
 - Automatic anti-spam limits for message bursts and repeated duplicate messages in direct chats and channels.
 - Channel and direct-chat message replies, editing, deletion and emoji reactions.
-- One-to-one audio and video calls plus community voice rooms using LiveKit, with microphone, camera and speaker controls (requires configured LiveKit secrets and real-device testing).
+- One-to-one audio/video calls and group audio/video rooms in community channels using LiveKit, with microphone and camera controls (requires configured LiveKit secrets and real-device testing).
 - Push-notification integration (requires Firebase and the Supabase push-notification function).
 
 Features are under active development. A successful CI build does not prove that every flow works against production services or on every Android device.
@@ -70,9 +70,9 @@ Email confirmation may be enabled in Supabase Auth. Phone registration requires 
 ## Current limitations and next work
 
 - Voice recording and playback are implemented in direct chats; device testing is still required.
-- Community voice rooms are implemented; group video calls are not complete. One-to-one video calls still need real-device testing.
+- Community voice rooms support optional video; one-to-one and group calls still need real-device testing.
 - Community-channel media attachments are still future work.
-- Friend presence and direct-chat typing indicators are implemented; multi-device and real-network behavior still needs end-to-end testing.
+- Friend presence and typing indicators in direct chats and channels are implemented; multi-device and real-network behavior still needs end-to-end testing.
 - Secret chats, AI-assisted moderation and DiscYou Plus remain planned.
 - One-to-one audio/video calls need real-device testing with the deployed LiveKit token function.
 - Full account, messaging, permissions, storage and notification flows require end-to-end tests with multiple real accounts.
