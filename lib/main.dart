@@ -1532,12 +1532,14 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
   final _channelNameController = TextEditingController();
   final _channelDescriptionController = TextEditingController();
   late Future<List<Map<String, dynamic>>> _channels;
+  late Future<List<Map<String, dynamic>>> _members;
   bool _creating = false;
 
   @override
   void initState() {
     super.initState();
     _channels = _loadChannels();
+    _members = _loadMembers();
   }
 
   @override
@@ -1553,6 +1555,27 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
       .eq('community_id', widget.communityId)
       .order('created_at');
     return rows.map<Map<String, dynamic>>((row) => row).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadMembers() async {
+    final supabase = Supabase.instance.client;
+    final memberships = await supabase.from('community_members')
+      .select('user_id,role,joined_at')
+      .eq('community_id', widget.communityId)
+      .order('joined_at');
+    final rows = memberships.map<Map<String, dynamic>>((row) => row).toList();
+    if (rows.isEmpty) return rows;
+    final userIds = rows.map((row) => row['user_id'] as String).toList();
+    final profiles = await supabase.from('profiles')
+      .select('id,username,display_name,avatar_url,status_text')
+      .inFilter('id', userIds);
+    final byId = <String, Map<String, dynamic>>{
+      for (final profile in profiles) profile['id'] as String: profile,
+    };
+    return rows.map((row) => {
+      ...row,
+      'profile': byId[row['user_id']] ?? <String, dynamic>{},
+    }).toList();
   }
 
   Future<void> _showAddMemberDialog() async {
@@ -1605,7 +1628,10 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(result?.toString() ?? 'Участник добавлен.')),
       );
-      setState(() => _channels = _loadChannels());
+      setState(() {
+        _channels = _loadChannels();
+        _members = _loadMembers();
+      });
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1728,6 +1754,58 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              FutureBuilder<List<Map<String, dynamic>>>(
+                future: _members,
+                builder: (context, memberSnapshot) {
+                  if (memberSnapshot.connectionState == ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: LinearProgressIndicator(),
+                    );
+                  }
+                  if (memberSnapshot.hasError) {
+                    return ListTile(
+                      leading: const Icon(Icons.people_outline),
+                      title: const Text('Участники'),
+                      subtitle: Text('Не удалось загрузить: ${memberSnapshot.error}'),
+                      trailing: IconButton(
+                        tooltip: 'Повторить',
+                        onPressed: () => setState(() => _members = _loadMembers()),
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    );
+                  }
+                  final members = memberSnapshot.data ?? [];
+                  return ExpansionTile(
+                    initiallyExpanded: true,
+                    leading: const Icon(Icons.people_alt_rounded, color: discYouPurple),
+                    title: Text('Участники (${members.length})'),
+                    children: members.map((member) {
+                      final profile = member['profile'] as Map<String, dynamic>;
+                      final username = profile['username'] as String?;
+                      final displayName = profile['display_name'] as String?;
+                      final title = (displayName != null && displayName.isNotEmpty)
+                        ? displayName
+                        : (username != null ? '@$username' : 'Пользователь');
+                      final role = member['role'] as String? ?? 'member';
+                      final roleLabel = role == 'owner' ? 'Владелец'
+                        : role == 'moderator' ? 'Модератор' : 'Участник';
+                      final avatarUrl = profile['avatar_url'] as String?;
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty
+                            ? NetworkImage(avatarUrl) : null,
+                          child: avatarUrl == null || avatarUrl.isEmpty
+                            ? const Icon(Icons.person_outline) : null,
+                        ),
+                        title: Text(title),
+                        subtitle: Text(username == null ? roleLabel : '@$username · $roleLabel'),
+                      );
+                    }).toList(),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
               const Text(
                 'ТЕКСТОВЫЕ КАНАЛЫ',
                 style: TextStyle(
