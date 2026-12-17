@@ -68,6 +68,5 @@ create policy "Community managers can delete custom emoji files"
 on storage.objects for delete to authenticated
 using (
   bucket_id = 'community-emojis'
-  and (storage.foldername(name))[2] = (select auth.uid())::text
   and private.can_manage_community((storage.foldername(name))[1]::uuid)
 );
