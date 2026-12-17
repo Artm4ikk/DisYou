@@ -4795,7 +4795,7 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
   VideoTrack? _firstVideoTrack(dynamic participant) {
     if (participant == null) return null;
     for (final publication in participant.videoTrackPublications) {
-      if (publication.subscribed && !publication.muted) {
+      if (!publication.muted) {
         final track = publication.track;
         if (track is VideoTrack) return track;
       }
