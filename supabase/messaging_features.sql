@@ -91,29 +91,25 @@ revoke all on public.message_reactions from public, anon;
 grant select, insert, delete on public.message_reactions to authenticated;
 
 drop policy if exists "Community members can view channel reactions" on public.message_reactions;
-create policy "Community members can view channel reactions"
+drop policy if exists "Conversation participants can view direct reactions" on public.message_reactions;
+create policy "Participants can view message reactions"
 on public.message_reactions for select to authenticated
 using (
-  message_id is not null and exists (
+  (message_id is not null and exists (
     select 1
     from public.messages msg
     join public.channels ch on ch.id = msg.channel_id
     where msg.id = message_reactions.message_id
       and private.is_community_member(ch.community_id)
-  )
-);
-
-drop policy if exists "Conversation participants can view direct reactions" on public.message_reactions;
-create policy "Conversation participants can view direct reactions"
-on public.message_reactions for select to authenticated
-using (
-  direct_message_id is not null and exists (
+  ))
+  or
+  (direct_message_id is not null and exists (
     select 1
     from public.direct_messages msg
     join public.direct_conversations conv on conv.id = msg.conversation_id
     where msg.id = message_reactions.direct_message_id
       and (select auth.uid()) in (conv.user_one, conv.user_two)
-  )
+  ))
 );
 
 drop policy if exists "Users can react in communities" on public.message_reactions;
