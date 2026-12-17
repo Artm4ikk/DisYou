@@ -2970,7 +2970,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     _messageStream = Supabase.instance.client.from('direct_messages')
         .stream(primaryKey: ['id'])
         .eq('conversation_id', widget.conversationId)
-        .order('created_at');
+        .order('created_at', ascending: false);
   }
 
   @override
@@ -3206,7 +3206,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 return Center(child: Text('Ошибка загрузки сообщений: ' + snapshot.error.toString()));
               }
               if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-              final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(a['created_at'] as String).compareTo(DateTime.parse(b['created_at'] as String)));
+              final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(b['created_at'] as String).compareTo(DateTime.parse(a['created_at'] as String)));
               if (messages.isNotEmpty) {
                 final latest = messages.first;
                 final latestId = latest['id'] as String?;
