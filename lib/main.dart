@@ -2283,7 +2283,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
         'content': text,
       });
       _messageController.clear();
-      setState(() => _replyTo = null);
+      if (mounted) setState(() => _replyTo = null);
       _handleTyping('');
     } catch (error) {
       debugPrint('Message send failed: $error');
