@@ -1643,6 +1643,8 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
   late Future<List<Map<String, dynamic>>> _channels;
   late Future<List<Map<String, dynamic>>> _members;
   bool _creating = false;
+  bool _newChannelPrivate = false;
+  bool _canManageChannels = false;
 
   @override
   void initState() {
@@ -1660,7 +1662,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
 
   Future<List<Map<String, dynamic>>> _loadChannels() async {
     final rows = await Supabase.instance.client.from('channels')
-      .select('id,name,description')
+      .select('id,name,description,is_private')
       .eq('community_id', widget.communityId)
       .order('created_at');
     return rows.map<Map<String, dynamic>>((row) => row).toList();
@@ -1673,6 +1675,12 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
       .eq('community_id', widget.communityId)
       .order('joined_at');
     final rows = memberships.map<Map<String, dynamic>>((row) => row).toList();
+    final currentUserId = supabase.auth.currentUser?.id;
+    final ownMembership = rows.where((row) => row['user_id'] == currentUserId).toList();
+    if (mounted) {
+      setState(() => _canManageChannels = ownMembership.isNotEmpty &&
+          ['owner', 'moderator'].contains(ownMembership.first['role']));
+    }
     if (rows.isEmpty) return rows;
     final userIds = rows.map((row) => row['user_id'] as String).toList();
     final profiles = await supabase.from('profiles')
@@ -1846,41 +1854,52 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
   Future<void> _showCreateChannelDialog() async {
     _channelNameController.clear();
     _channelDescriptionController.clear();
+    _newChannelPrivate = false;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: discYouSurface,
-        title: const Text('Создать канал'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _channelNameController,
-              maxLength: 40,
-              decoration: const InputDecoration(
-                hintText: 'Название: например, news',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor: discYouSurface,
+          title: const Text('Создать канал'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _channelNameController,
+                maxLength: 40,
+                decoration: const InputDecoration(hintText: 'Название: например, news'),
               ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _channelDescriptionController,
+                maxLength: 300,
+                decoration: const InputDecoration(hintText: 'Описание (необязательно)'),
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                value: _newChannelPrivate,
+                onChanged: (value) => setDialogState(() => _newChannelPrivate = value ?? false),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('Закрытый канал'),
+                subtitle: const Text(
+                  'Только выбранные участники и модераторы смогут читать сообщения.',
+                  style: TextStyle(color: Colors.white54, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Отмена'),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _channelDescriptionController,
-              maxLength: 300,
-              decoration: const InputDecoration(
-                hintText: 'Описание (необязательно)',
-              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Создать'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Создать'),
-          ),
-        ],
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -1888,34 +1907,116 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     final name = _channelNameController.text.trim().toLowerCase();
     if (!RegExp(r'^[a-z0-9-]{2,40}$').hasMatch(name)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Название: 2–40 символов, латинские буквы, цифры и дефис.'),
-        ),
+        const SnackBar(content: Text('Название: 2–40 символов, латинские буквы, цифры и дефис.')),
       );
       return;
     }
 
     setState(() => _creating = true);
     try {
-      await Supabase.instance.client.rpc('create_channel', params: {
+      await Supabase.instance.client.rpc('create_channel_with_privacy', params: {
         'p_community_id': widget.communityId,
         'p_name': name,
         'p_description': _channelDescriptionController.text.trim(),
+        'p_is_private': _newChannelPrivate,
       });
       setState(() => _channels = _loadChannels());
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Канал создан.')),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_newChannelPrivate ? 'Закрытый канал создан.' : 'Канал создан.')),
+      );
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось создать канал: $error')),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось создать канал: $error')),
+      );
     } finally {
       if (mounted) setState(() => _creating = false);
+    }
+  }
+
+  Future<void> _showManageChannelAccess(Map<String, dynamic> channel) async {
+    final db = Supabase.instance.client;
+    final channelId = channel['id'] as String;
+    try {
+      final members = await _members;
+      final rows = await db.from('channel_members')
+          .select('user_id')
+          .eq('channel_id', channelId);
+      final selected = rows.map<String>((row) => row['user_id'] as String).toSet();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            backgroundColor: discYouSurface,
+            title: Text('Доступ к #${channel['name']}'),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: 360,
+              child: ListView(
+                children: members.map((member) {
+                  final profile = member['profile'] as Map<String, dynamic>? ?? {};
+                  final userId = member['user_id'] as String;
+                  final role = member['role'] as String? ?? 'member';
+                  final displayName = (profile['display_name'] as String?)?.trim();
+                  final username = profile['username'] as String? ?? 'user';
+                  final name = displayName?.isNotEmpty == true ? displayName! : '@$username';
+                  final manager = role == 'owner' || role == 'moderator';
+                  return CheckboxListTile(
+                    value: manager || selected.contains(userId),
+                    onChanged: manager ? null : (value) async {
+                      setDialogState(() {
+                        if (value == true) {
+                          selected.add(userId);
+                        } else {
+                          selected.remove(userId);
+                        }
+                      });
+                      try {
+                        if (value == true) {
+                          await db.from('channel_members').insert({
+                            'channel_id': channelId,
+                            'user_id': userId,
+                            'added_by': db.auth.currentUser!.id,
+                          });
+                        } else {
+                          await db.from('channel_members')
+                              .delete()
+                              .eq('channel_id', channelId)
+                              .eq('user_id', userId);
+                        }
+                      } catch (error) {
+                        setDialogState(() {
+                          if (value == true) {
+                            selected.remove(userId);
+                          } else {
+                            selected.add(userId);
+                          }
+                        });
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Не удалось изменить доступ: $error')),
+                        );
+                      }
+                    },
+                    title: Text(name),
+                    subtitle: Text(manager ? (role == 'owner' ? 'Владелец' : 'Модератор') : '@$username'),
+                    activeColor: discYouPurple,
+                  );
+                }).toList(),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Готово'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось загрузить доступ к каналу: $error')),
+      );
     }
   }
 
@@ -2080,6 +2181,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                   ...channels.map((channel) {
                     final name = channel['name'] as String? ?? 'Канал';
                     final description = (channel['description'] as String?) ?? '';
+                    final isPrivate = channel['is_private'] == true;
                     return Card(
                       color: discYouSurface,
                       elevation: 0,
@@ -2097,16 +2199,32 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                             color: const Color(0xFF39205F),
                             borderRadius: BorderRadius.circular(13),
                           ),
-                          child: const Icon(Icons.tag_rounded, color: Color(0xFFD8BFFF)),
+                          child: Icon(
+                            isPrivate ? Icons.lock_rounded : Icons.tag_rounded,
+                            color: const Color(0xFFD8BFFF),
+                          ),
                         ),
                         title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text(
-                          description.isEmpty ? 'Общий текстовый канал' : description,
+                          isPrivate
+                              ? (description.isEmpty ? 'Закрытый канал • доступ по списку' : '$description • закрытый')
+                              : (description.isEmpty ? 'Общий текстовый канал' : description),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Colors.white54, fontSize: 12),
                         ),
-                        trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isPrivate && _canManageChannels)
+                              IconButton(
+                                tooltip: 'Настроить доступ',
+                                onPressed: () => _showManageChannelAccess(channel),
+                                icon: const Icon(Icons.manage_accounts_rounded, color: Color(0xFFC7A6FF)),
+                              ),
+                            const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+                          ],
+                        ),
                         onTap: () => Navigator.push(context, MaterialPageRoute(
                           builder: (_) => ChannelChatScreen(
                             channelId: channel['id'] as String,
