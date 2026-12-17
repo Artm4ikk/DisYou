@@ -4,7 +4,7 @@ alter table public.channels
 create table if not exists public.channel_members (
   channel_id uuid not null references public.channels(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
-  added_by uuid not null default auth.uid() references auth.users(id),
+  added_by uuid default auth.uid() references auth.users(id) on delete set null,
   added_at timestamptz not null default now(),
   primary key (channel_id, user_id)
 );
