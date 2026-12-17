@@ -14,6 +14,7 @@ DiscYou is a Flutter community and messaging app built with Supabase.
 - Friend requests, friendships and one-to-one direct conversations.
 - Realtime direct messages, private image sharing, video playback, document attachments and recorded voice messages (50 MB media limit).
 - Friend-only online/offline presence and realtime typing indicators in direct chats.
+- Private community channels with per-channel member access lists; owners and moderators retain access.
 - Channel and direct-chat message replies, editing, deletion and emoji reactions.
 - Audio-call integration using LiveKit and Supabase call signaling (requires deployed Edge Functions and real-device testing).
 - Push-notification integration (requires Firebase and the Supabase push-notification function).
@@ -40,6 +41,7 @@ Run the SQL files in this order in Supabase Dashboard -> SQL Editor:
 7. `supabase/messaging_features.sql`
 8. `supabase/direct_chat_media.sql`
 9. `supabase/presence_and_typing.sql`
+10. `supabase/private_channels.sql`
 
 Some later-stage integrations also require Edge Functions and provider configuration. Do not run the scripts against a production database without reviewing the target project first.
 
@@ -60,6 +62,7 @@ Email confirmation may be enabled in Supabase Auth. Phone registration requires 
 - Voice recording and playback are implemented in direct chats; device testing is still required.
 - Voice messages, general video/file attachments and channel voice features still need implementation.
 - Group voice rooms and video calls are not complete.
+- Community-channel media attachments and custom community emoji are still future work.
 - Friend presence and direct-chat typing indicators are implemented; multi-device and real-network behavior still needs end-to-end testing.
 - Secret chats, QR profiles, cloud storage, moderation automation and DiscYou Plus remain planned.
 - Audio-call integration needs real-device testing with the deployed LiveKit token function.
