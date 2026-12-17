@@ -5494,8 +5494,14 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
 
 
 class _DirectMessageContent extends StatelessWidget {
-  const _DirectMessageContent({required this.content});
+  const _DirectMessageContent({
+    required this.content,
+    this.imageBucket = 'direct-chat-images',
+    this.mediaBucket = 'direct-chat-media',
+  });
   final String content;
+  final String imageBucket;
+  final String mediaBucket;
 
   @override
   Widget build(BuildContext context) {
@@ -5503,7 +5509,7 @@ class _DirectMessageContent extends StatelessWidget {
       final path = content.substring(6);
       return FutureBuilder<String>(
         future: Supabase.instance.client.storage
-            .from('direct-chat-images')
+            .from(imageBucket)
             .createSignedUrl(path, 60 * 60 * 24 * 7),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
@@ -5539,7 +5545,7 @@ class _DirectMessageContent extends StatelessWidget {
       final fileName = parts.length > 1 ? parts[1] : (isVideo ? 'Видео' : isAudio ? 'Голосовое сообщение' : 'Файл');
       return FutureBuilder<String>(
         future: Supabase.instance.client.storage
-            .from('direct-chat-media')
+            .from(mediaBucket)
             .createSignedUrl(path, 60 * 60 * 24 * 7),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
