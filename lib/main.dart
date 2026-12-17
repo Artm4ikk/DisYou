@@ -7,6 +7,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:video_player/video_player.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
 
@@ -3123,6 +3126,137 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
+  Future<void> _uploadChatMedia({
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+    required String prefix,
+  }) async {
+    if (_sendingImage || _sending) return;
+    final db = Supabase.instance.client;
+    final user = db.auth.currentUser;
+    if (user == null) return;
+    if (bytes.isEmpty || bytes.length > 50 * 1024 * 1024) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Файл должен быть меньше 50 МБ.')),
+      );
+      return;
+    }
+    final safeName = fileName
+        .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
+        .replaceAll(RegExp(r'_+'), '_');
+    setState(() => _sendingImage = true);
+    try {
+      final path = '${widget.conversationId}/${user.id}/${DateTime.now().microsecondsSinceEpoch}_$safeName';
+      await db.storage.from('direct-chat-media').uploadBinary(
+        path,
+        bytes,
+        fileOptions: FileOptions(contentType: mimeType),
+      );
+      final inserted = await db.from('direct_messages').insert({
+        'conversation_id': widget.conversationId,
+        'sender_id': user.id,
+        'content': '$prefix:$path|$safeName',
+      }).select('id').single();
+      await _sendPushNotification({'type': 'message', 'message_id': inserted['id']});
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось отправить файл: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _sendingImage = false);
+    }
+  }
+
+  Future<void> _sendVideo() async {
+    if (_sendingImage || _sending) return;
+    try {
+      final picked = await _imagePicker.pickVideo(
+        source: ImageSource.gallery,
+        maxDuration: const Duration(minutes: 5),
+      );
+      if (picked == null || !mounted) return;
+      final extension = picked.name.split('.').last.toLowerCase();
+      const types = {
+        'mp4': 'video/mp4',
+        'mov': 'video/quicktime',
+        'webm': 'video/webm',
+      };
+      final mimeType = types[extension];
+      if (mimeType == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Поддерживаются MP4, MOV и WEBM.')),
+        );
+        return;
+      }
+      final bytes = await picked.readAsBytes();
+      await _uploadChatMedia(
+        bytes: bytes, fileName: picked.name, mimeType: mimeType, prefix: 'video',
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось выбрать видео: $error')),
+      );
+    }
+  }
+
+  Future<void> _sendFile() async {
+    if (_sendingImage || _sending) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        allowMultiple: false,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty || !mounted) return;
+      final file = result.files.single;
+      final extension = (file.extension ?? '').toLowerCase();
+      const types = {
+        'pdf': 'application/pdf',
+        'txt': 'text/plain',
+        'csv': 'text/csv',
+        'md': 'text/markdown',
+        'json': 'application/json',
+        'zip': 'application/zip',
+        'rtf': 'application/rtf',
+        'doc': 'application/msword',
+        'xls': 'application/vnd.ms-excel',
+        'ppt': 'application/vnd.ms-powerpoint',
+        'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      };
+      final mimeType = types[extension];
+      if (mimeType == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Этот тип файла пока не поддерживается.')),
+        );
+        return;
+      }
+      if (file.size > 50 * 1024 * 1024) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Файл должен быть меньше 50 МБ.')),
+        );
+        return;
+      }
+      final bytes = file.bytes ??
+          (file.path == null ? null : await File(file.path!).readAsBytes());
+      if (bytes == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось прочитать выбранный файл.')),
+        );
+        return;
+      }
+      await _uploadChatMedia(
+        bytes: bytes, fileName: file.name, mimeType: mimeType, prefix: 'file',
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось выбрать файл: $error')),
+      );
+    }
+  }
+
   Future<void> _sendMessage() async {
     final content = _messageController.text.trim();
     if (_sending || !isValidDiscYouMessage(content)) return;
@@ -3171,14 +3305,20 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     setState(() {
       _editingMessageId = null;
       _replyToId = message['id'] as String;
-      _replyPreview = content.startsWith('photo:') ? 'Фотография' : content;
+      _replyPreview = content.startsWith('photo:')
+          ? 'Фотография'
+          : content.startsWith('video:')
+              ? 'Видео'
+              : content.startsWith('file:')
+                  ? 'Файл'
+                  : content;
       _messageController.clear();
     });
   }
 
   void _startEdit(Map<String, dynamic> message) {
     final content = message['content'] as String? ?? '';
-    if (content.startsWith('photo:')) return;
+    if (content.startsWith('photo:') || content.startsWith('video:') || content.startsWith('file:')) return;
     setState(() {
       _replyToId = null;
       _replyPreview = content;
@@ -3234,7 +3374,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             title: const Text('Добавить реакцию'),
             onTap: () => Navigator.pop(sheetContext, 'react'),
           ),
-          if (mine && !content.startsWith('photo:'))
+          if (mine && !content.startsWith('photo:') && !content.startsWith('video:') && !content.startsWith('file:'))
             ListTile(
               leading: const Icon(Icons.edit_rounded, color: discYouPurple),
               title: const Text('Изменить сообщение'),
@@ -3246,7 +3386,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               title: const Text('Удалить сообщение'),
               onTap: () => Navigator.pop(sheetContext, 'delete'),
             ),
-          if (!content.startsWith('photo:'))
+          if (!content.startsWith('photo:') && !content.startsWith('video:') && !content.startsWith('file:'))
             ListTile(
               leading: const Icon(Icons.copy_rounded),
               title: const Text('Копировать'),
@@ -3531,6 +3671,24 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 icon: _sendingImage
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.image_rounded, color: discYouPurple),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Прикрепить файл или видео',
+                icon: const Icon(Icons.attach_file_rounded, color: discYouPurple),
+                onSelected: (value) {
+                  if (value == 'video') _sendVideo();
+                  if (value == 'file') _sendFile();
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'video', child: ListTile(
+                    dense: true, leading: Icon(Icons.video_library_outlined),
+                    title: Text('Видео'),
+                  )),
+                  PopupMenuItem(value: 'file', child: ListTile(
+                    dense: true, leading: Icon(Icons.insert_drive_file_outlined),
+                    title: Text('Документ или файл'),
+                  )),
+                ],
               ),
               Expanded(child: TextField(
                 controller: _messageController,
