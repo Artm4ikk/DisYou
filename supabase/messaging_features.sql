@@ -154,3 +154,9 @@ begin
   end if;
 end;
 $$;
+
+drop policy if exists "Authors can delete their channel messages" on public.messages;
+create policy "Authors can delete their channel messages"
+on public.messages for delete to authenticated
+using (author_id = (select auth.uid()));
+grant delete on public.messages to authenticated;
