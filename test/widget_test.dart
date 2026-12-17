@@ -2,6 +2,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:discyou/main.dart';
 
 void main() {
+  test('presence is online only while heartbeat is newer than two minutes', () {
+    final now = DateTime.utc(2026, 12, 17, 12);
+
+    expect(isDiscYouUserOnline(null, now: now), isFalse);
+    expect(
+      isDiscYouUserOnline(now.subtract(const Duration(seconds: 119)), now: now),
+      isTrue,
+    );
+    expect(
+      isDiscYouUserOnline(now.subtract(const Duration(minutes: 2)), now: now),
+      isFalse,
+    );
+    expect(
+      isDiscYouUserOnline(now.subtract(const Duration(minutes: 5)), now: now),
+      isFalse,
+    );
+  });
+
   test('email validation accepts a basic email address', () {
     expect(isValidDiscYouEmail('user@example.com'), isTrue);
     expect(isValidDiscYouEmail(' first.last+tag@example.co.uk '), isTrue);

@@ -241,20 +241,48 @@ class IncomingCallWatcher extends StatefulWidget {
   State<IncomingCallWatcher> createState() => _IncomingCallWatcherState();
 }
 
-class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
+class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsBindingObserver {
   StreamSubscription<List<Map<String, dynamic>>>? _subscription;
   StreamSubscription<String>? _tokenRefreshSubscription;
   Timer? _ringTimer;
+  Timer? _presenceTimer;
   String? _activeCallId;
   bool _dialogOpen = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _publishPresence();
+    _presenceTimer = Timer.periodic(const Duration(seconds: 45), (_) => _publishPresence());
     _listenForCalls();
     _listenForDirectMessages();
     _setupPushNotifications();
     WidgetsBinding.instance.addPostFrameCallback((_) => _requestAndroidNotifications());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _publishPresence();
+      _presenceTimer ??= Timer.periodic(const Duration(seconds: 45), (_) => _publishPresence());
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      _presenceTimer?.cancel();
+      _presenceTimer = null;
+    }
+  }
+
+  Future<void> _publishPresence() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      await Supabase.instance.client.from('user_presence').upsert({
+        'user_id': user.id,
+        'last_seen_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'user_id');
+    } catch (error) {
+      debugPrint('Presence heartbeat failed: $error');
+    }
   }
 
   Future<void> _setupPushNotifications() async {
@@ -450,6 +478,8 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _presenceTimer?.cancel();
     _ringTimer?.cancel();
     _subscription?.cancel();
     _tokenRefreshSubscription?.cancel();
@@ -2691,16 +2721,26 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
     }
   }
 
-  Widget _personTile(Map<String, dynamic> person, {Widget? trailing, VoidCallback? onTap}) {
+  Widget _personTile(Map<String, dynamic> person, {Widget? trailing, VoidCallback? onTap, bool showPresence = false}) {
     final name = (person['display_name'] as String?)?.trim();
     final username = person['username'] as String? ?? 'user';
+    final userId = person['id'] as String?;
     return ListTile(
       leading: CircleAvatar(
         backgroundColor: const Color(0xFF39205F),
         child: Text(username.isNotEmpty ? username[0].toUpperCase() : '?'),
       ),
       title: Text(name?.isNotEmpty == true ? name! : '@' + username),
-      subtitle: Text('@' + username, style: const TextStyle(color: Color(0xFFC7A6FF))),
+      subtitle: showPresence && userId != null
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('@' + username, style: const TextStyle(color: Color(0xFFC7A6FF))),
+                _PresenceStatus(userId: userId),
+              ],
+            )
+          : Text('@' + username, style: const TextStyle(color: Color(0xFFC7A6FF))),
       trailing: trailing,
       onTap: onTap,
     );
@@ -2793,6 +2833,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                 else
                   ..._friends.map((person) => _personTile(
                     person,
+                    showPresence: true,
                     trailing: const Icon(Icons.chat_bubble_outline, color: discYouPurple),
                     onTap: () => _openChat(person),
                   )),
@@ -2809,12 +2850,85 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                     final person = chat['other_profile'] as Map<String, dynamic>;
                     return _personTile(
                       person,
+                      showPresence: true,
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => _openChat(person),
                     );
                   }),
               ],
             ),
+    );
+  }
+}
+
+bool isDiscYouUserOnline(DateTime? lastSeen, {DateTime? now}) {
+  if (lastSeen == null) return false;
+  return (now ?? DateTime.now().toUtc()).difference(lastSeen.toUtc()) <
+      const Duration(minutes: 2);
+}
+
+class _PresenceStatus extends StatefulWidget {
+  const _PresenceStatus({required this.userId});
+
+  final String userId;
+
+  @override
+  State<_PresenceStatus> createState() => _PresenceStatusState();
+}
+
+class _PresenceStatusState extends State<_PresenceStatus> {
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Refresh locally so a friend switches to offline after the 2-minute
+    // heartbeat timeout even when no further Realtime row update arrives.
+    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: Supabase.instance.client
+          .from('user_presence')
+          .stream(primaryKey: ['user_id'])
+          .eq('user_id', widget.userId),
+      builder: (context, snapshot) {
+        final rows = snapshot.data ?? [];
+        final raw = rows.isEmpty ? null : rows.first['last_seen_at'] as String?;
+        final lastSeen = raw == null ? null : DateTime.tryParse(raw)?.toUtc();
+        final online = isDiscYouUserOnline(lastSeen);
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: online ? const Color(0xFF35D07F) : Colors.white38,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              online ? 'В сети' : 'Не в сети',
+              style: TextStyle(
+                fontSize: 11,
+                color: online ? const Color(0xFF35D07F) : Colors.white54,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
