@@ -2315,6 +2315,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                           builder: (_) => ChannelChatScreen(
                             channelId: channel['id'] as String,
                             channelName: name,
+                            communityId: widget.communityId,
                           ),
                         )),
                       ),
@@ -2428,11 +2429,15 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
 
 class ChannelChatScreen extends StatefulWidget {
   const ChannelChatScreen({
-    super.key, required this.channelId, required this.channelName,
+    super.key,
+    required this.channelId,
+    required this.channelName,
+    required this.communityId,
   });
 
   final String channelId;
   final String channelName;
+  final String communityId;
 
   @override
   State<ChannelChatScreen> createState() => _ChannelChatScreenState();
