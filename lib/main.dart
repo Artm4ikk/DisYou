@@ -11,6 +11,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:record/record.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:video_player/video_player.dart' hide VideoTrack;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -1081,6 +1083,66 @@ class _ProfileTab extends StatefulWidget {
   State<_ProfileTab> createState() => _ProfileTabState();
 }
 
+  Future<void> _showQrProfile() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    final qrData = 'discyou://user/${user.id}';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        title: const Text('Твой QR-профиль'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: QrImageView(
+                data: qrData,
+                size: 220,
+                backgroundColor: Colors.white,
+                version: QrVersions.auto,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(_displayName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+            Text(_username, style: const TextStyle(color: Color(0xFFC7A6FF))),
+            const SizedBox(height: 12),
+            const Text('Отсканируй этот код, чтобы добавить меня в друзья.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70, fontSize: 12)),
+            const SizedBox(height: 8),
+            SelectableText(
+              'DiscYou ID: ${user.id}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 10, color: Colors.white54),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: user.id));
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+              if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('DiscYou ID скопирован.')),
+              );
+            },
+            child: const Text('Скопировать ID'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Готово'),
+          ),
+        ],
+      ),
+    );
+  }
+
 class _ProfileTabState extends State<_ProfileTab> {
   late String _username;
   String _displayName = 'Пользователь DiscYou';
@@ -1406,6 +1468,11 @@ class _ProfileTabState extends State<_ProfileTab> {
               ]),
             ),
             const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: _showQrProfile,
+              icon: const Icon(Icons.qr_code_2_rounded),
+              label: const Text('Мой QR-профиль'),
+            ),
             OutlinedButton.icon(
               onPressed: _saving ? null : _editDisplayName,
               icon: const Icon(Icons.badge_outlined),
