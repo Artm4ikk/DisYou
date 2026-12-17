@@ -9,7 +9,7 @@ DiscYou is a Flutter community and messaging app built with Supabase.
 - Neon-purple Android interface and app navigation.
 - Email/password registration and sign-in.
 - Phone number linking with SMS verification (requires a configured Supabase SMS provider).
-- User profiles with editable display name, username, avatar and status text.
+- User profiles with editable display name, username, avatar and status text, plus a shareable DiscYou ID QR card and QR friend scanner.
 - Communities, membership, text channels and realtime channel messages.
 - Friend requests, friendships and one-to-one direct conversations.
 - Realtime direct messages, private image sharing, video playback, document attachments and recorded voice messages (50 MB media limit).
@@ -61,11 +61,11 @@ Email confirmation may be enabled in Supabase Auth. Phone registration requires 
 ## Current limitations and next work
 
 - Voice recording and playback are implemented in direct chats; device testing is still required.
-- Voice messages, general video/file attachments and channel voice features still need implementation.
+- Community-channel media attachments and voice-room channels remain to be implemented.
 - Group voice rooms and group video calls are not complete; one-to-one video calls are implemented but still need real-device testing.
 - Community-channel media attachments and custom community emoji are still future work.
 - Friend presence and direct-chat typing indicators are implemented; multi-device and real-network behavior still needs end-to-end testing.
-- Secret chats, QR profiles, cloud storage, moderation automation and DiscYou Plus remain planned.
+- Secret chats, cloud storage, moderation automation and DiscYou Plus remain planned.
 - One-to-one audio/video calls need real-device testing with the deployed LiveKit token function.
 - Full account, messaging, permissions, storage and notification flows require end-to-end tests with multiple real accounts.
 
