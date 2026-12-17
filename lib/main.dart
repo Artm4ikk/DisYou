@@ -2447,6 +2447,9 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
   String? _editingMessageId;
   late final Stream<List<Map<String, dynamic>>> _messageStream;
   late final Stream<List<Map<String, dynamic>>> _reactionStream;
+  late final Stream<List<Map<String, dynamic>>> _typingStream;
+  Timer? _typingClearTimer;
+  DateTime? _lastTypingSentAt;
 
   @override
   void initState() {
@@ -2458,14 +2461,66 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
     _reactionStream = Supabase.instance.client.from('message_reactions')
       .stream(primaryKey: ['id'])
       .order('created_at');
+    _typingStream = Supabase.instance.client.from('channel_typing_indicators')
+      .stream(primaryKey: ['channel_id', 'user_id'])
+      .eq('channel_id', widget.channelId);
   }
 
   @override
   void dispose() {
     _messageController.dispose();
+    _typingClearTimer?.cancel();
+    unawaited(_clearChannelTyping());
     super.dispose();
   }
 
+
+  void _onChannelTypingChanged(String value) {
+    if (value.trim().isEmpty) {
+      _clearChannelTyping();
+      return;
+    }
+    _typingClearTimer?.cancel();
+    final now = DateTime.now();
+    if (_lastTypingSentAt == null ||
+        now.difference(_lastTypingSentAt!) >= const Duration(seconds: 1)) {
+      _lastTypingSentAt = now;
+      _publishChannelTyping();
+    }
+    _typingClearTimer = Timer(const Duration(seconds: 3), _clearChannelTyping);
+  }
+
+  Future<void> _publishChannelTyping() async {
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      await db.from('channel_typing_indicators').upsert({
+        'channel_id': widget.channelId,
+        'user_id': userId,
+        'last_typed_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'channel_id,user_id');
+    } catch (error) {
+      debugPrint('Channel typing update failed: $error');
+    }
+  }
+
+  Future<void> _clearChannelTyping() async {
+    _typingClearTimer?.cancel();
+    _typingClearTimer = null;
+    _lastTypingSentAt = null;
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      await db.from('channel_typing_indicators')
+          .delete()
+          .eq('channel_id', widget.channelId)
+          .eq('user_id', userId);
+    } catch (error) {
+      debugPrint('Channel typing cleanup failed: $error');
+    }
+  }
 
   Future<void> _joinVoiceRoom() async {
     if (_joiningVoice) return;
@@ -2528,6 +2583,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
         });
       }
       _messageController.clear();
+      await _clearChannelTyping();
       if (mounted) setState(() {
         _editingMessageId = null;
         _replyToId = null;
@@ -2681,7 +2737,27 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                  const Text('Текстовый канал',
+                  StreamBuilder<List<Map<String, dynamic>>>(
+                    stream: _typingStream,
+                    builder: (context, snapshot) {
+                      final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+                      final now = DateTime.now().toUtc();
+                      final typing = (snapshot.data ?? []).any((row) {
+                        if (row['user_id'] == currentUserId) return false;
+                        final value = row['last_typed_at'] as String?;
+                        return value != null &&
+                            now.difference(DateTime.parse(value).toUtc()) < const Duration(seconds: 5);
+                      });
+                      return Text(
+                        typing ? 'печатает…' : 'Текстовый канал',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: typing ? discYouPink : Colors.white54,
+                          fontWeight: FontWeight.normal,
+                        ),
+                      );
+                    },
+                  ),
                     style: TextStyle(fontSize: 11, color: Colors.white54, fontWeight: FontWeight.normal)),
                 ],
               ),
@@ -2849,6 +2925,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                           borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
                         ),
                       ),
+                      onChanged: _onChannelTypingChanged,
                       onSubmitted: (_) => _sendMessage(),
                     ),
                   ),
