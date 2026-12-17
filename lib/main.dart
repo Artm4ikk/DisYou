@@ -246,20 +246,42 @@ class IncomingCallWatcher extends StatefulWidget {
   State<IncomingCallWatcher> createState() => _IncomingCallWatcherState();
 }
 
-class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
+class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsBindingObserver {
   StreamSubscription<List<Map<String, dynamic>>>? _subscription;
   StreamSubscription<String>? _tokenRefreshSubscription;
   Timer? _ringTimer;
+  Timer? _presenceTimer;
   String? _activeCallId;
   bool _dialogOpen = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _updatePresence();
+    _presenceTimer = Timer.periodic(const Duration(seconds: 45), (_) => _updatePresence());
     _listenForCalls();
     _listenForDirectMessages();
     _setupPushNotifications();
     WidgetsBinding.instance.addPostFrameCallback((_) => _requestAndroidNotifications());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _updatePresence();
+  }
+
+  Future<void> _updatePresence() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      await Supabase.instance.client.from('user_presence').upsert({
+        'user_id': user.id,
+        'last_seen_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'user_id');
+    } catch (error) {
+      debugPrint('Presence heartbeat failed: $error');
+    }
   }
 
   Future<void> _setupPushNotifications() async {
@@ -455,6 +477,8 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _presenceTimer?.cancel();
     _ringTimer?.cancel();
     _subscription?.cancel();
     _tokenRefreshSubscription?.cancel();
@@ -2633,6 +2657,8 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
   List<Map<String, dynamic>> _incoming = [];
   List<Map<String, dynamic>> _outgoing = [];
   List<Map<String, dynamic>> _chats = [];
+  StreamSubscription<List<Map<String, dynamic>>>? _presenceSubscription;
+  Map<String, DateTime> _presence = {};
 
   @override
   void initState() {
@@ -2643,7 +2669,32 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
   @override
   void dispose() {
     _searchController.dispose();
+    _presenceSubscription?.cancel();
     super.dispose();
+  }
+
+  void _subscribePresence(List<String> userIds) {
+    _presenceSubscription?.cancel();
+    if (userIds.isEmpty) {
+      if (mounted) setState(() => _presence = {});
+      return;
+    }
+    _presenceSubscription = Supabase.instance.client
+        .from('user_presence')
+        .stream(primaryKey: ['user_id'])
+        .inFilter('user_id', userIds)
+        .listen((rows) {
+      if (!mounted) return;
+      setState(() {
+        _presence = {
+          for (final row in rows)
+            if (row['last_seen_at'] is String)
+              row['user_id'] as String: DateTime.parse(row['last_seen_at'] as String).toUtc(),
+        };
+      });
+    }, onError: (Object error) {
+      debugPrint('Friend presence stream error: $error');
+    });
   }
 
   String? get _userId => Supabase.instance.client.auth.currentUser?.id;
@@ -2733,6 +2784,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
         _chats = chats;
         _loading = false;
       });
+      _subscribePresence({...friendIds, ...uniqueOtherIds}.toList());
     } catch (error) {
       if (!mounted) return;
       setState(() => _loading = false);
