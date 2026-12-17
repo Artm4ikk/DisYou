@@ -9,6 +9,7 @@ import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
+import 'legal_documents_screen.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -1366,6 +1367,15 @@ class _ProfileTabState extends State<_ProfileTab> {
               onPressed: _saving ? null : _editUsername,
               icon: const Icon(Icons.alternate_email),
               label: const Text('Изменить username'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const LegalDocumentsScreen()),
+              ),
+              icon: const Icon(Icons.description_outlined),
+              label: const Text('Документы DiscYou'),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
