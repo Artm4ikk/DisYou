@@ -2963,7 +2963,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         if (!await _voiceRecorder.hasPermission()) {
           throw Exception('Разреши DiscYou доступ к микрофону в настройках телефона.');
         }
-        final path = '\${Directory.systemTemp.path}/discyou_voice_\${DateTime.now().microsecondsSinceEpoch}.m4a';
+        final path = '${Directory.systemTemp.path}/discyou_voice_${DateTime.now().microsecondsSinceEpoch}.m4a';
         await _voiceRecorder.start(
           const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 24000),
           path: path,
@@ -2999,7 +2999,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       if (length > 15 * 1024 * 1024) throw Exception('Голосовое сообщение больше 15 МБ.');
       final user = Supabase.instance.client.auth.currentUser;
       if (user == null) throw Exception('Нужно войти в аккаунт.');
-      final storagePath = '\${widget.conversationId}/\${user.id}/voice_\${DateTime.now().microsecondsSinceEpoch}.m4a';
+      final storagePath = '${widget.conversationId}/${user.id}/voice_${DateTime.now().microsecondsSinceEpoch}.m4a';
       await Supabase.instance.client.storage.from('direct-chat-images').upload(
         storagePath,
         file,
@@ -3008,7 +3008,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       final inserted = await Supabase.instance.client.from('direct_messages').insert({
         'conversation_id': widget.conversationId,
         'sender_id': user.id,
-        'content': 'voice:\$storagePath',
+        'content': 'voice:$storagePath',
       }).select('id').single();
       await _sendPushNotification({'type': 'message', 'message_id': inserted['id']});
     } catch (error) {
