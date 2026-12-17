@@ -2441,6 +2441,7 @@ class ChannelChatScreen extends StatefulWidget {
 class _ChannelChatScreenState extends State<ChannelChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
+  bool _joiningVoice = false;
   String? _replyToId;
   String? _replyPreview;
   String? _editingMessageId;
@@ -2465,6 +2466,45 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
     super.dispose();
   }
 
+
+  Future<void> _joinVoiceRoom() async {
+    if (_joiningVoice) return;
+    setState(() => _joiningVoice = true);
+    Room? room;
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'livekit-token',
+        body: {'channel_id': widget.channelId},
+      );
+      if (response.status < 200 || response.status >= 300) {
+        throw Exception('Не удалось получить доступ к голосовой комнате.');
+      }
+      final data = response.data as Map<String, dynamic>;
+      room = Room();
+      await room.connect(data['server_url'] as String, data['participant_token'] as String);
+      await room.localParticipant?.setMicrophoneEnabled(true);
+      await _startCallForegroundService(widget.channelName);
+      if (!mounted) {
+        await room.disconnect();
+        await _stopCallForegroundService();
+        return;
+      }
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => _CommunityVoiceRoomScreen(
+          room: room!,
+          channelName: widget.channelName,
+        ),
+      ));
+    } catch (error) {
+      await room?.disconnect();
+      await _stopCallForegroundService();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось войти в голосовую комнату: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _joiningVoice = false);
+    }
+  }
 
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
@@ -2849,6 +2889,152 @@ class _InfoPanel extends StatelessWidget {
           const SizedBox(height: 7),
           Text(text, style: const TextStyle(color: Colors.white54, height: 1.4)),
         ],
+      ),
+    );
+  }
+}
+
+class _CommunityVoiceRoomScreen extends StatefulWidget {
+  const _CommunityVoiceRoomScreen({
+    required this.room,
+    required this.channelName,
+  });
+
+  final Room room;
+  final String channelName;
+
+  @override
+  State<_CommunityVoiceRoomScreen> createState() => _CommunityVoiceRoomScreenState();
+}
+
+class _CommunityVoiceRoomScreenState extends State<_CommunityVoiceRoomScreen> {
+  bool _muted = false;
+  Timer? _participantTicker;
+
+  @override
+  void initState() {
+    super.initState();
+    _participantTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _participantTicker?.cancel();
+    unawaited(widget.room.disconnect());
+    unawaited(_stopCallForegroundService());
+    super.dispose();
+  }
+
+  Future<void> _toggleMute() async {
+    try {
+      final next = !_muted;
+      await widget.room.localParticipant?.setMicrophoneEnabled(!next);
+      if (mounted) setState(() => _muted = next);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось изменить микрофон: $error')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final remoteParticipants = widget.room.remoteParticipants.values.toList();
+    final currentUser = Supabase.instance.client.auth.currentUser;
+    final ownName = (currentUser?.userMetadata?['username'] as String?) ?? 'Ты';
+    final participants = [
+      {'name': ownName, 'self': true},
+      ...remoteParticipants.map((participant) => {
+        'name': participant.identity,
+        'self': false,
+      }),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Голосовая комната'),
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            const SizedBox(height: 32),
+            const Icon(Icons.graphic_eq_rounded, size: 64, color: discYouPink),
+            const SizedBox(height: 12),
+            Text('#${widget.channelName}',
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Text(
+              '${participants.length} ${participants.length == 1 ? 'участник' : 'участников'} в комнате',
+              style: const TextStyle(color: Colors.white60),
+            ),
+            const SizedBox(height: 32),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(18),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 18,
+                    runSpacing: 22,
+                    children: participants.map((participant) {
+                      final name = participant['name'] as String;
+                      final isSelf = participant['self'] as bool;
+                      final label = isSelf ? 'Ты' : name;
+                      return SizedBox(
+                        width: 112,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(
+                              radius: 36,
+                              backgroundColor: isSelf ? discYouPurple : const Color(0xFF39205F),
+                              child: Text(
+                                label.isEmpty ? '?' : label.characters.first.toUpperCase(),
+                                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Colors.white),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                            if (isSelf)
+                              const Text('Ты', style: TextStyle(fontSize: 10, color: Colors.white54)),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 18),
+              decoration: BoxDecoration(
+                color: discYouSurface,
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: discYouPurple.withOpacity(0.25)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _CallControl(
+                    icon: _muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                    label: _muted ? 'Включить' : 'Выключить',
+                    active: !_muted,
+                    onTap: _toggleMute,
+                  ),
+                  _CallControl(
+                    icon: Icons.call_end_rounded,
+                    label: 'Выйти',
+                    danger: true,
+                    onTap: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
