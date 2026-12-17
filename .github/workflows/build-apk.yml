@@ -204,7 +204,8 @@ jobs:
                           }}
                           "incomingCallNotification" -> {{
                               val body = call.argument<String>("body") ?: "Входящий вызов"
-                              showDiscYouNotification("discyou_incoming_calls", "Входящий аудиозвонок", body, Notification.CATEGORY_CALL)
+                              val title = call.argument<String>("title") ?: "Входящий звонок"
+                              showDiscYouNotification("discyou_incoming_calls", title, body, Notification.CATEGORY_CALL)
                               result.success(true)
                           }}
                           else -> result.notImplemented()
