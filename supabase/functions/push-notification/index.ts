@@ -136,7 +136,7 @@ Deno.serve(async (req: Request) => {
     } else if (type === "call" && typeof body.call_id === "string") {
       const { data: call, error: callError } = await userClient
         .from("call_signals")
-        .select("id, conversation_id, caller_id, callee_id, status")
+        .select("id, conversation_id, caller_id, callee_id, call_type, status")
         .eq("id", body.call_id)
         .maybeSingle();
       if (callError || !call || call.caller_id !== senderId || call.status !== "ringing") {
@@ -146,8 +146,9 @@ Deno.serve(async (req: Request) => {
       const { data: profile } = await userClient.from("profiles")
         .select("display_name, username").eq("id", senderId).maybeSingle();
       const callerName = profile?.display_name || (profile?.username ? "@" + profile.username : "Пользователь DiscYou");
-      title = "Входящий аудиозвонок";
-      messageBody = callerName + " звонит вам";
+      const isVideo = call.call_type === "video";
+      title = isVideo ? "Входящий видеозвонок" : "Входящий аудиозвонок";
+      messageBody = callerName + (isVideo ? " звонит вам по видео" : " звонит вам");
       data = { type: "call", call_id: call.id, conversation_id: call.conversation_id };
       channelId = "discyou_incoming_calls";
     } else {
