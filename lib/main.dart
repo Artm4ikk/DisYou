@@ -2972,6 +2972,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                                 content: message['content'] as String,
                                 imageBucket: 'channel-media',
                                 mediaBucket: 'channel-media',
+                                signedUrlTtlSeconds: 60 * 60,
                               ),
                               if (reactionCounts.isNotEmpty) ...[
                                 const SizedBox(height: 7),
@@ -5593,10 +5594,12 @@ class _DirectMessageContent extends StatelessWidget {
     required this.content,
     this.imageBucket = 'direct-chat-images',
     this.mediaBucket = 'direct-chat-media',
+    this.signedUrlTtlSeconds = 60 * 60 * 24 * 7,
   });
   final String content;
   final String imageBucket;
   final String mediaBucket;
+  final int signedUrlTtlSeconds;
 
   @override
   Widget build(BuildContext context) {
@@ -5605,7 +5608,7 @@ class _DirectMessageContent extends StatelessWidget {
       return FutureBuilder<String>(
         future: Supabase.instance.client.storage
             .from(imageBucket)
-            .createSignedUrl(path, 60 * 60 * 24 * 7),
+            .createSignedUrl(path, signedUrlTtlSeconds),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return const Text('Не удалось загрузить фотографию',
@@ -5641,7 +5644,7 @@ class _DirectMessageContent extends StatelessWidget {
       return FutureBuilder<String>(
         future: Supabase.instance.client.storage
             .from(mediaBucket)
-            .createSignedUrl(path, 60 * 60 * 24 * 7),
+            .createSignedUrl(path, signedUrlTtlSeconds),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Text('Не удалось загрузить ${isVideo ? 'видео' : 'файл'}',
