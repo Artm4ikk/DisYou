@@ -375,6 +375,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
     _dialogOpen = true;
     final db = Supabase.instance.client;
     final callerId = call['caller_id'] as String;
+    final isVideo = call['call_type'] == 'video';
     var callerName = 'Пользователь DiscYou';
     try {
       final profile = await db.from('profiles')
@@ -388,7 +389,9 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
 
     _ringTimer?.cancel();
     SystemSound.play(SystemSoundType.alert);
-    _showAndroidNotification('incomingCallNotification', {'body': callerName});
+    _showAndroidNotification('incomingCallNotification', {
+      'body': isVideo ? '$callerName · Видеозвонок' : callerName,
+    });
     _ringTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       SystemSound.play(SystemSoundType.alert);
     });
@@ -399,11 +402,12 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
       builder: (dialogContext) => AlertDialog(
         backgroundColor: discYouSurface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Text('Входящий аудиозвонок'),
+        title: Text(isVideo ? 'Входящий видеозвонок' : 'Входящий аудиозвонок'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.call_rounded, color: discYouPurple, size: 52),
+            Icon(isVideo ? Icons.videocam_rounded : Icons.call_rounded,
+                color: discYouPurple, size: 52),
             const SizedBox(height: 14),
             Text(callerName, style: const TextStyle(fontSize: 18)),
             const SizedBox(height: 6),
@@ -417,7 +421,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
           ),
           FilledButton.icon(
             onPressed: () => Navigator.pop(dialogContext, 'accept'),
-            icon: const Icon(Icons.call_rounded),
+            icon: Icon(isVideo ? Icons.videocam_rounded : Icons.call_rounded),
             label: const Text('Принять'),
           ),
         ],
@@ -449,6 +453,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
 
   Future<void> _acceptCall(Map<String, dynamic> call, String callerName) async {
     final db = Supabase.instance.client;
+    final isVideo = call['call_type'] == 'video';
     await db.from('call_signals').update({
       'status': 'accepted',
       'updated_at': DateTime.now().toUtc().toIso8601String(),
@@ -466,6 +471,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
         data['participant_token'] as String,
       );
       await room.localParticipant?.setMicrophoneEnabled(true);
+      if (isVideo) await room.localParticipant?.setCameraEnabled(true);
       await _startCallForegroundService(callerName);
       if (!mounted) {
         await room.disconnect();
@@ -476,6 +482,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
           room: room,
           otherName: callerName,
           callId: call['id'] as String,
+          isVideo: isVideo,
         ),
       ));
     } catch (_) {
