@@ -9,6 +9,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:record/record.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -3016,6 +3018,11 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   String? _replyPreview;
   String? _editingMessageId;
   final ImagePicker _imagePicker = ImagePicker();
+  final AudioRecorder _voiceRecorder = AudioRecorder();
+  Timer? _voiceTimer;
+  String? _voiceRecordingPath;
+  bool _recordingVoice = false;
+  int _voiceSeconds = 0;
   late final Stream<List<Map<String, dynamic>>> _messageStream;
   late final Stream<List<Map<String, dynamic>>> _reactionStream;
 
@@ -3038,6 +3045,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       _activeDirectConversationId = null;
     }
     _messageController.dispose();
+    _voiceTimer?.cancel();
+    unawaited(_voiceRecorder.dispose());
     super.dispose();
   }
 
@@ -3071,6 +3080,94 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
+
+  Future<void> _toggleVoiceRecording() async {
+    if (_recordingVoice) {
+      await _finishVoiceRecording();
+      return;
+    }
+    if (_sendingImage || _sending) return;
+    try {
+      final allowed = await _voiceRecorder.hasPermission();
+      if (!allowed) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Разреши доступ к микрофону для записи голосового сообщения.')),
+        );
+        return;
+      }
+      final directory = await Directory.systemTemp.createTemp('discyou_voice_');
+      final path = '${directory.path}/voice_${DateTime.now().microsecondsSinceEpoch}.m4a';
+      await _voiceRecorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 64000,
+          sampleRate: 44100,
+        ),
+        path: path,
+      );
+      if (!mounted) {
+        await _voiceRecorder.cancel();
+        return;
+      }
+      setState(() {
+        _recordingVoice = true;
+        _voiceRecordingPath = path;
+        _voiceSeconds = 0;
+      });
+      _voiceTimer?.cancel();
+      _voiceTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || !_recordingVoice) return;
+        if (_voiceSeconds >= 119) {
+          _finishVoiceRecording();
+          return;
+        }
+        setState(() => _voiceSeconds++);
+      });
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось начать запись: $error')),
+      );
+    }
+  }
+
+  Future<void> _finishVoiceRecording() async {
+    _voiceTimer?.cancel();
+    _voiceTimer = null;
+    String? path;
+    try {
+      path = await _voiceRecorder.stop();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось завершить запись: $error')),
+      );
+    }
+    if (mounted) setState(() => _recordingVoice = false);
+    final recordingPath = path ?? _voiceRecordingPath;
+    _voiceRecordingPath = null;
+    if (recordingPath == null) return;
+    final file = File(recordingPath);
+    try {
+      if (!await file.exists()) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.isNotEmpty) {
+        await _uploadChatMedia(
+          bytes: bytes,
+          fileName: 'voice_message.m4a',
+          mimeType: 'audio/mp4',
+          prefix: 'audio',
+        );
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось отправить голосовое сообщение: $error')),
+      );
+    } finally {
+      try {
+        if (await file.exists()) await file.delete();
+        if (await file.parent.exists()) await file.parent.delete();
+      } catch (_) {}
+    }
+  }
 
   Future<void> _sendImage() async {
     if (_sendingImage || _sending) return;
@@ -3299,18 +3396,20 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           ? 'Фотография'
           : content.startsWith('video:')
               ? 'Видео'
-              : content.startsWith('file:')
-                  ? (content.substring(5).split('|').length > 1
-                      ? 'Файл: ${content.substring(5).split('|')[1]}'
-                      : 'Файл')
-                  : content;
+              : content.startsWith('audio:')
+                  ? 'Голосовое сообщение'
+                  : content.startsWith('file:')
+                      ? (content.substring(5).split('|').length > 1
+                          ? 'Файл: ${content.substring(5).split('|')[1]}'
+                          : 'Файл')
+                      : content;
       _messageController.clear();
     });
   }
 
   void _startEdit(Map<String, dynamic> message) {
     final content = message['content'] as String? ?? '';
-    if (content.startsWith('photo:') || content.startsWith('video:') || content.startsWith('file:')) return;
+    if (content.startsWith('photo:') || content.startsWith('video:') || content.startsWith('audio:') || content.startsWith('file:')) return;
     setState(() {
       _replyToId = null;
       _replyPreview = content;
@@ -3366,7 +3465,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             title: const Text('Добавить реакцию'),
             onTap: () => Navigator.pop(sheetContext, 'react'),
           ),
-          if (mine && !content.startsWith('photo:') && !content.startsWith('video:') && !content.startsWith('file:'))
+          if (mine && !content.startsWith('photo:') && !content.startsWith('video:') && !content.startsWith('audio:') && !content.startsWith('file:'))
             ListTile(
               leading: const Icon(Icons.edit_rounded, color: discYouPurple),
               title: const Text('Изменить сообщение'),
@@ -3378,7 +3477,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               title: const Text('Удалить сообщение'),
               onTap: () => Navigator.pop(sheetContext, 'delete'),
             ),
-          if (!content.startsWith('photo:') && !content.startsWith('video:') && !content.startsWith('file:'))
+          if (!content.startsWith('photo:') && !content.startsWith('video:') && !content.startsWith('audio:') && !content.startsWith('file:'))
             ListTile(
               leading: const Icon(Icons.copy_rounded),
               title: const Text('Копировать'),
@@ -3664,6 +3763,22 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.image_rounded, color: discYouPurple),
               ),
+              IconButton(
+                tooltip: _recordingVoice ? 'Остановить и отправить голосовое' : 'Записать голосовое',
+                onPressed: (_sendingImage || _sending) ? null : _toggleVoiceRecording,
+                icon: Icon(
+                  _recordingVoice ? Icons.stop_circle_rounded : Icons.mic_none_rounded,
+                  color: _recordingVoice ? Colors.redAccent : discYouPurple,
+                ),
+              ),
+              if (_recordingVoice)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Text(
+                    '00:${_voiceSeconds.toString().padLeft(2, '0')}',
+                    style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w700),
+                  ),
+                ),
               PopupMenuButton<String>(
                 tooltip: 'Прикрепить файл или видео',
                 icon: const Icon(Icons.attach_file_rounded, color: discYouPurple),
@@ -3687,6 +3802,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 minLines: 1,
                 maxLines: 4,
                 maxLength: 4000,
+                readOnly: _recordingVoice,
                 decoration: const InputDecoration(hintText: 'Написать сообщение…', counterText: ''),
                 onSubmitted: (_) => _sendMessage(),
               )),
