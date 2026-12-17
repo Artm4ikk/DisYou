@@ -1083,6 +1083,7 @@ class _ProfileTab extends StatefulWidget {
   State<_ProfileTab> createState() => _ProfileTabState();
 }
 
+class _ProfileTabState extends State<_ProfileTab> {
   Future<void> _showQrProfile() async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) return;
@@ -1143,7 +1144,6 @@ class _ProfileTab extends StatefulWidget {
     );
   }
 
-class _ProfileTabState extends State<_ProfileTab> {
   late String _username;
   String _displayName = 'Пользователь DiscYou';
   String _statusText = '';
