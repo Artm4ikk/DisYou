@@ -123,6 +123,8 @@ Deno.serve(async (req: Request) => {
         messageBody = "Вам отправили фотографию";
       } else if (messageContent.startsWith("video:")) {
         messageBody = "Вам отправили видео";
+      } else if (messageContent.startsWith("audio:")) {
+        messageBody = "Вам отправили голосовое сообщение";
       } else if (messageContent.startsWith("file:")) {
         const fileName = messageContent.substring(5).split("|")[1] ?? "Файл";
         messageBody = "Файл: " + fileName.slice(0, 150);
