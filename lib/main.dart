@@ -3451,15 +3451,56 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
 }
 
 
+
+class _DirectVideoMessage extends StatefulWidget {
+  const _DirectVideoMessage({required this.path});
+  final String path;
+  @override
+  State<_DirectVideoMessage> createState() => _DirectVideoMessageState();
+}
+class _DirectVideoMessageState extends State<_DirectVideoMessage> {
+  late final Future<String> _url = Supabase.instance.client.storage
+      .from('direct-chat-images').createSignedUrl(widget.path, 60 * 60 * 24 * 7);
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String>(
+    future: _url,
+    builder: (context, snapshot) {
+      if (!snapshot.hasData) return const SizedBox(width:240,height:150,child:Center(child:CircularProgressIndicator()));
+      return _VideoPlayerTile(url:snapshot.data!);
+    },
+  );
+}
+class _VideoPlayerTile extends StatefulWidget {
+  const _VideoPlayerTile({required this.url});
+  final String url;
+  @override
+  State<_VideoPlayerTile> createState()=>_VideoPlayerTileState();
+}
+class _VideoPlayerTileState extends State<_VideoPlayerTile> {
+  late final VideoPlayerController _controller=VideoPlayerController.networkUrl(Uri.parse(widget.url));
+  @override
+  void initState(){super.initState();_controller.initialize().then((_){if(mounted)setState((){});});}
+  @override
+  void dispose(){_controller.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext context){
+    if(!_controller.value.isInitialized)return const SizedBox(width:240,height:150,child:Center(child:CircularProgressIndicator()));
+    return GestureDetector(onTap:(){setState(()=>_controller.value.isPlaying?_controller.pause():_controller.play());},
+      child:SizedBox(width:240,child:AspectRatio(aspectRatio:_controller.value.aspectRatio,child:Stack(alignment:Alignment.center,children:[
+        VideoPlayer(_controller),
+        if(!_controller.value.isPlaying)const Icon(Icons.play_circle_fill,size:54,color:Colors.white),
+      ]))));
+  }
+}
+
 class _DirectMessageContent extends StatelessWidget {
   const _DirectMessageContent({required this.content});
   final String content;
 
   @override
   Widget build(BuildContext context) {
-    if (content.startsWith('voice:')) {
-      return VoiceMessageContent(path: content.substring(6));
-    }
+    if (content.startsWith('voice:')) return VoiceMessageContent(path: content.substring(6));
+    if (content.startsWith('video:')) return _DirectVideoMessage(path: content.substring(6));
     if (!content.startsWith('photo:')) return Text(content);
     final path = content.substring(6);
     return FutureBuilder<String>(
