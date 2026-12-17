@@ -3057,6 +3057,51 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
     }
   }
 
+  Future<void> _scanFriendQr() async {
+    final scanned = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _DiscYouQrScanner()),
+    );
+    if (!mounted || scanned == null) return;
+    final uri = Uri.tryParse(scanned);
+    if (uri == null || uri.scheme != 'discyou' || uri.host != 'user' || uri.pathSegments.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Это не QR-профиль DiscYou.')),
+      );
+      return;
+    }
+    final friendId = uri.pathSegments.first;
+    if (friendId == _userId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Это твой собственный QR-код.')),
+      );
+      return;
+    }
+    try {
+      final person = await Supabase.instance.client.from('profiles')
+          .select('id,username,display_name')
+          .eq('id', friendId)
+          .maybeSingle();
+      if (!mounted) return;
+      if (person == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Профиль DiscYou не найден.')),
+        );
+        return;
+      }
+      if (_friends.any((friend) => friend['id'] == friendId)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Этот пользователь уже у тебя в друзьях.')),
+        );
+        return;
+      }
+      await _sendFriendRequest(friendId);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось обработать QR-код: $error')),
+      );
+    }
+  }
+
   Future<void> _respondToRequest(String requestId, bool accept) async {
     try {
       await Supabase.instance.client.from('friend_requests')
@@ -3202,6 +3247,12 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                         ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(Icons.search),
                   ),
+                  const SizedBox(width: 4),
+                  IconButton.filledTonal(
+                    tooltip: 'Добавить по QR-коду',
+                    onPressed: _scanFriendQr,
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                  ),
                 ]),
                 if (_searchResults.isNotEmpty) ...[
                   const SizedBox(height: 10),
@@ -3283,6 +3334,61 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                   }),
               ],
             ),
+    );
+  }
+}
+
+class _DiscYouQrScanner extends StatefulWidget {
+  const _DiscYouQrScanner();
+
+  @override
+  State<_DiscYouQrScanner> createState() => _DiscYouQrScannerState();
+}
+
+class _DiscYouQrScannerState extends State<_DiscYouQrScanner> {
+  bool _handled = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Сканировать QR-профиль')),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          MobileScanner(
+            onDetect: (capture) {
+              if (_handled || capture.barcodes.isEmpty) return;
+              final value = capture.barcodes.first.rawValue;
+              if (value == null || value.isEmpty) return;
+              _handled = true;
+              Navigator.of(context).pop(value);
+            },
+          ),
+          IgnorePointer(
+            child: Center(
+              child: Container(
+                width: 250,
+                height: 250,
+                decoration: BoxDecoration(
+                  border: Border.all(color: discYouPink, width: 3),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 24,
+            right: 24,
+            bottom: 34,
+            child: Text(
+              'Наведи камеру на QR-код пользователя DiscYou',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600,
+                shadows: [Shadow(color: Colors.black, blurRadius: 8)]),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
