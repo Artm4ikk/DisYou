@@ -3204,13 +3204,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   Future<void> _sendFile() async {
     if (_sendingImage || _sending) return;
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
-        allowMultiple: false,
-        withData: true,
-      );
-      if (result == null || result.files.isEmpty || !mounted) return;
-      final file = result.files.single;
+      final file = await FilePicker.pickFile(type: FileType.any);
+      if (file == null || !mounted) return;
       final extension = (file.extension ?? '').toLowerCase();
       const types = {
         'pdf': 'application/pdf',
@@ -3234,20 +3229,14 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         );
         return;
       }
-      if (file.size > 50 * 1024 * 1024) {
+      final fileSize = file.lengthSync() ?? (await file.length()) ?? 0;
+      if (fileSize > 50 * 1024 * 1024) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Файл должен быть меньше 50 МБ.')),
         );
         return;
       }
-      final bytes = file.bytes ??
-          (file.path == null ? null : await File(file.path!).readAsBytes());
-      if (bytes == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Не удалось прочитать выбранный файл.')),
-        );
-        return;
-      }
+      final bytes = await file.readAsBytes();
       await _uploadChatMedia(
         bytes: bytes, fileName: file.name, mimeType: mimeType, prefix: 'file',
       );
