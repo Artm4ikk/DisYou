@@ -392,6 +392,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
     _ringTimer?.cancel();
     SystemSound.play(SystemSoundType.alert);
     _showAndroidNotification('incomingCallNotification', {
+      'title': isVideo ? 'Входящий видеозвонок' : 'Входящий аудиозвонок',
       'body': isVideo ? '$callerName · Видеозвонок' : callerName,
     });
     _ringTimer = Timer.periodic(const Duration(seconds: 2), (_) {
