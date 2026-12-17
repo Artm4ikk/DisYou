@@ -7,6 +7,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:record/record.dart';
+import 'voice_message_widget.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
 import 'legal_documents_screen.dart';
@@ -305,7 +307,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> {
           final content = message['content'] as String? ?? 'Новое сообщение';
           SystemSound.play(SystemSoundType.click);
           _showAndroidNotification('messageNotification', {
-            'body': content.startsWith('photo:') ? 'Вам отправили фотографию' : content,
+            'body': content.startsWith('photo:') ? 'Вам отправили фотографию' : content.startsWith('voice:') ? 'Вам отправили голосовое сообщение' : content,
           });
         },
       )
@@ -2838,6 +2840,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   bool _sending = false;
   bool _calling = false;
   bool _sendingImage = false;
+  bool _recordingVoice = false;
+  bool _sendingVoice = false;
+  String? _voiceRecordingPath;
+  final AudioRecorder _voiceRecorder = AudioRecorder();
   bool _initialMessageSnapshotLoaded = false;
   String? _lastObservedMessageId;
   final ImagePicker _imagePicker = ImagePicker();
@@ -2859,6 +2865,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       _activeDirectConversationId = null;
     }
     _messageController.dispose();
+    unawaited(_voiceRecorder.dispose());
     super.dispose();
   }
 
@@ -2945,6 +2952,78 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       }
     } finally {
       if (mounted) setState(() => _sendingImage = false);
+    }
+  }
+
+
+  Future<void> _toggleVoiceRecording() async {
+    if (_sendingVoice || _sending || _sendingImage) return;
+    if (!_recordingVoice) {
+      try {
+        if (!await _voiceRecorder.hasPermission()) {
+          throw Exception('Разреши DiscYou доступ к микрофону в настройках телефона.');
+        }
+        final path = '\${Directory.systemTemp.path}/discyou_voice_\${DateTime.now().microsecondsSinceEpoch}.m4a';
+        await _voiceRecorder.start(
+          const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 24000),
+          path: path,
+        );
+        if (!mounted) {
+          await _voiceRecorder.cancel();
+          return;
+        }
+        setState(() {
+          _voiceRecordingPath = path;
+          _recordingVoice = true;
+        });
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось начать запись: $error')),
+        );
+      }
+      return;
+    }
+
+    final localPath = _voiceRecordingPath;
+    if (localPath == null) return;
+    setState(() {
+      _recordingVoice = false;
+      _sendingVoice = true;
+    });
+    try {
+      final stoppedPath = await _voiceRecorder.stop();
+      final file = File(stoppedPath ?? localPath);
+      if (!await file.exists()) throw Exception('Файл записи не найден.');
+      final length = await file.length();
+      if (length == 0) throw Exception('Запись получилась пустой.');
+      if (length > 15 * 1024 * 1024) throw Exception('Голосовое сообщение больше 15 МБ.');
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) throw Exception('Нужно войти в аккаунт.');
+      final storagePath = '\${widget.conversationId}/\${user.id}/voice_\${DateTime.now().microsecondsSinceEpoch}.m4a';
+      await Supabase.instance.client.storage.from('direct-chat-images').upload(
+        storagePath,
+        file,
+        fileOptions: const FileOptions(contentType: 'audio/mp4', cacheControl: '3600'),
+      );
+      final inserted = await Supabase.instance.client.from('direct_messages').insert({
+        'conversation_id': widget.conversationId,
+        'sender_id': user.id,
+        'content': 'voice:\$storagePath',
+      }).select('id').single();
+      await _sendPushNotification({'type': 'message', 'message_id': inserted['id']});
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось отправить голосовое сообщение: $error')),
+      );
+    } finally {
+      try {
+        final file = File(localPath);
+        if (await file.exists()) await file.delete();
+      } catch (_) {}
+      if (mounted) setState(() {
+        _sendingVoice = false;
+        _voiceRecordingPath = null;
+      });
     }
   }
 
@@ -3047,7 +3126,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     child: GestureDetector(
                       onLongPress: () async {
                         final content = message['content'] as String;
-                        if (content.startsWith('photo:')) return;
+                        if (content.startsWith('photo:') || content.startsWith('voice:')) return;
                         await Clipboard.setData(ClipboardData(text: content));
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -3098,12 +3177,14 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             child: Row(children: [
               IconButton(
                 tooltip: 'Отправить фотографию',
-                onPressed: (_sendingImage || _sending) ? null : _sendImage,
+                onPressed: (_sendingImage || _sending || _recordingVoice || _sendingVoice) ? null : _sendImage,
                 icon: _sendingImage
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.image_rounded, color: discYouPurple),
               ),
               Expanded(child: TextField(
+                enabled: !_recordingVoice && !_sendingVoice,
+                onChanged: (_) => setState(() {}),
                 controller: _messageController,
                 minLines: 1,
                 maxLines: 4,
@@ -3112,12 +3193,21 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 onSubmitted: (_) => _sendMessage(),
               )),
               const SizedBox(width: 8),
-              IconButton.filled(
-                onPressed: _sending ? null : _sendMessage,
-                icon: _sending
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.send_rounded),
-              ),
+              if (_recordingVoice || (_messageController.text.trim().isEmpty && !_sendingVoice))
+                IconButton.filled(
+                  tooltip: _recordingVoice ? 'Остановить и отправить запись' : 'Записать голосовое сообщение',
+                  onPressed: _sendingVoice ? null : _toggleVoiceRecording,
+                  icon: _sendingVoice
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Icon(_recordingVoice ? Icons.stop_rounded : Icons.mic_rounded),
+                )
+              else
+                IconButton.filled(
+                  onPressed: _sending ? null : _sendMessage,
+                  icon: _sending
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.send_rounded),
+                ),
             ]),
           ),
         ),
@@ -3133,6 +3223,9 @@ class _DirectMessageContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (content.startsWith('voice:')) {
+      return VoiceMessageContent(path: content.substring(6));
+    }
     if (!content.startsWith('photo:')) return Text(content);
     final path = content.substring(6);
     return FutureBuilder<String>(
