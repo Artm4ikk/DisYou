@@ -44,8 +44,8 @@ class LegalDocumentsScreen extends StatelessWidget {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Документы DiscYou. Редакция от 17 декабря 2026 года. '
-                    'Тексты являются текущей проектной редакцией и могут обновляться.',
+                    'Юридические документы DiscYou. Проект редакции 2.0. '
+                    'Документы вступят в силу только после утверждения и публикации.',
                     style: TextStyle(color: Colors.white70, height: 1.45),
                   ),
                 ),
@@ -60,7 +60,7 @@ class LegalDocumentsScreen extends StatelessWidget {
             child: ListTile(
               leading: Icon(document.icon, color: discYouPurple),
               title: Text(document.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Редакция от 17.12.2026', style: TextStyle(color: Colors.white54)),
+              subtitle: const Text('Проект редакции 2.0', style: TextStyle(color: Colors.white54)),
               trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
               onTap: () => Navigator.push(
                 context,
@@ -70,7 +70,7 @@ class LegalDocumentsScreen extends StatelessWidget {
           )),
           const SizedBox(height: 8),
           const Text(
-            'Вопросы по документам: a60986494@gmail.com',
+            'Контакт оператора будет указан в утверждённой редакции документов.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.white54, fontSize: 12),
           ),
@@ -142,14 +142,12 @@ class _LegalDocumentView extends StatelessWidget {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (snapshot.hasError || !snapshot.hasData) {
+          if (snapshot.hasError) {
             return const Center(child: Text('Не удалось открыть документ.'));
           }
-          return SelectionArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              children: _formatDocument(snapshot.data!),
-            ),
+          return ListView(
+            padding: const EdgeInsets.all(18),
+            children: _formatDocument(snapshot.data ?? ''),
           );
         },
       ),
