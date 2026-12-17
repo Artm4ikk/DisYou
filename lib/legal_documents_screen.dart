@@ -1,9 +1,9 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 const Color discYouBackground = Color(0xFF0B0814);
 const Color discYouSurface = Color(0xFF171126);
 const Color discYouPurple = Color(0xFF9B5CFF);
-
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 const _legalDocuments = <_LegalDocument>[
   _LegalDocument('Пользовательское соглашение', 'legal/01-user-agreement.md', Icons.gavel_rounded),
