@@ -17,6 +17,7 @@ DiscYou is a Flutter community and messaging app built with Supabase.
 - Realtime direct messages, private image sharing, video playback, document attachments and recorded voice messages (50 MB media limit).
 - Friend-only online/offline presence and realtime typing indicators in direct chats and community channels.
 - Private community channels with per-channel member access lists; owners and moderators retain access.
+- Custom community emoji uploaded by owners and moderators, available in channel reactions.
 - Automatic anti-spam limits for message bursts and repeated duplicate messages in direct chats and channels.
 - Channel and direct-chat message replies, editing, deletion and emoji reactions.
 - One-to-one audio and video calls plus community voice rooms using LiveKit, with microphone, camera and speaker controls (requires configured LiveKit secrets and real-device testing).
@@ -45,11 +46,12 @@ Run the SQL files in this order in Supabase Dashboard -> SQL Editor:
 8. `supabase/direct_chat_media.sql`
 9. `supabase/presence_and_typing.sql`
 10. `supabase/private_channels.sql`
-11. `supabase/channel_typing.sql`
-12. `supabase/video_calls.sql`
-13. `supabase/user_cloud.sql`
-14. `supabase/anti_spam.sql`
-15. `supabase/chat_wallpapers.sql`
+11. `supabase/community_emojis.sql`
+12. `supabase/channel_typing.sql`
+13. `supabase/video_calls.sql`
+14. `supabase/user_cloud.sql`
+15. `supabase/anti_spam.sql`
+16. `supabase/chat_wallpapers.sql`
 
 Some later-stage integrations also require Edge Functions and provider configuration. Do not run the scripts against a production database without reviewing the target project first.
 
@@ -69,7 +71,7 @@ Email confirmation may be enabled in Supabase Auth. Phone registration requires 
 
 - Voice recording and playback are implemented in direct chats; device testing is still required.
 - Community voice rooms are implemented; group video calls are not complete. One-to-one video calls still need real-device testing.
-- Community-channel media attachments and custom community emoji are still future work.
+- Community-channel media attachments are still future work.
 - Friend presence and direct-chat typing indicators are implemented; multi-device and real-network behavior still needs end-to-end testing.
 - Secret chats, AI-assisted moderation and DiscYou Plus remain planned.
 - One-to-one audio/video calls need real-device testing with the deployed LiveKit token function.
