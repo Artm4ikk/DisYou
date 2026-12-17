@@ -1474,6 +1474,15 @@ class _ProfileTabState extends State<_ProfileTab> {
               label: const Text('Мой QR-профиль'),
             ),
             OutlinedButton.icon(
+              onPressed: _saving ? null : () {
+                Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const _CloudStorageScreen(),
+                ));
+              },
+              icon: const Icon(Icons.cloud_outlined),
+              label: const Text('Облачное хранилище'),
+            ),
+            OutlinedButton.icon(
               onPressed: _saving ? null : _editDisplayName,
               icon: const Icon(Icons.badge_outlined),
               label: const Text('Изменить имя'),
@@ -3334,6 +3343,245 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                   }),
               ],
             ),
+    );
+  }
+}
+
+class _CloudStorageScreen extends StatefulWidget {
+  const _CloudStorageScreen();
+
+  @override
+  State<_CloudStorageScreen> createState() => _CloudStorageScreenState();
+}
+
+class _CloudStorageScreenState extends State<_CloudStorageScreen> {
+  late Future<List<Map<String, dynamic>>> _files;
+  bool _uploading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _files = _loadFiles();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadFiles() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return [];
+    final rows = await Supabase.instance.client.from('user_cloud_files')
+        .select('id,file_name,storage_path,mime_type,file_size,created_at')
+        .eq('user_id', user.id)
+        .order('created_at', ascending: false);
+    return rows.map<Map<String, dynamic>>((row) => row).toList();
+  }
+
+  String _formatSize(int bytes) {
+    if (bytes < 1024) return '$bytes Б';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} КБ';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} МБ';
+  }
+
+  IconData _fileIcon(String mimeType) {
+    if (mimeType.startsWith('image/')) return Icons.image_rounded;
+    if (mimeType.startsWith('video/')) return Icons.video_file_rounded;
+    if (mimeType == 'application/pdf') return Icons.picture_as_pdf_rounded;
+    if (mimeType.contains('spreadsheet') || mimeType == 'application/vnd.ms-excel') {
+      return Icons.table_chart_rounded;
+    }
+    return Icons.insert_drive_file_rounded;
+  }
+
+  Future<void> _pickAndUpload() async {
+    if (_uploading) return;
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final file = await FilePicker.pickFile(type: FileType.any);
+      if (file == null || !mounted) return;
+      final size = file.lengthSync() ?? (await file.length()) ?? 0;
+      if (size <= 0 || size > 100 * 1024 * 1024) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Размер файла должен быть от 1 байта до 100 МБ.')),
+        );
+        return;
+      }
+      final extension = (file.extension ?? '').toLowerCase();
+      const mimeTypes = {
+        'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp',
+        'mp4': 'video/mp4', 'mov': 'video/quicktime', 'webm': 'video/webm',
+        'pdf': 'application/pdf', 'txt': 'text/plain', 'csv': 'text/csv',
+        'md': 'text/markdown', 'json': 'application/json', 'zip': 'application/zip',
+        'rtf': 'application/rtf', 'doc': 'application/msword', 'xls': 'application/vnd.ms-excel',
+        'ppt': 'application/vnd.ms-powerpoint',
+        'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      };
+      final mimeType = mimeTypes[extension];
+      if (mimeType == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Этот тип файла пока не поддерживается.')),
+        );
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      final safeName = file.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+      final path = '${user.id}/${DateTime.now().microsecondsSinceEpoch}_$safeName';
+      setState(() => _uploading = true);
+      final db = Supabase.instance.client;
+      await db.storage.from('user-cloud').uploadBinary(
+        path, bytes, fileOptions: FileOptions(contentType: mimeType),
+      );
+      try {
+        await db.from('user_cloud_files').insert({
+          'user_id': user.id,
+          'file_name': file.name,
+          'storage_path': path,
+          'mime_type': mimeType,
+          'file_size': bytes.length,
+        });
+      } catch (_) {
+        await db.storage.from('user-cloud').remove([path]);
+        rethrow;
+      }
+      if (!mounted) return;
+      setState(() => _files = _loadFiles());
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Файл сохранён в облаке DiscYou.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось загрузить файл: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _openFile(Map<String, dynamic> file) async {
+    try {
+      final url = await Supabase.instance.client.storage.from('user-cloud')
+          .createSignedUrl(file['storage_path'] as String, 60 * 60);
+      final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!opened && mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось открыть файл.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось получить ссылку на файл: $error')),
+      );
+    }
+  }
+
+  Future<void> _deleteFile(Map<String, dynamic> file) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: discYouSurface,
+        title: const Text('Удалить файл?'),
+        content: Text('Файл «${file['file_name']}» будет удалён из облака.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final db = Supabase.instance.client;
+      await db.storage.from('user-cloud').remove([file['storage_path'] as String]);
+      await db.from('user_cloud_files').delete().eq('id', file['id']);
+      if (mounted) setState(() => _files = _loadFiles());
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось удалить файл: $error')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Облачное хранилище'),
+        actions: [
+          IconButton(
+            tooltip: 'Обновить',
+            onPressed: () => setState(() => _files = _loadFiles()),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _uploading ? null : _pickAndUpload,
+        icon: _uploading
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.add_rounded),
+        label: Text(_uploading ? 'Загрузка…' : 'Загрузить файл'),
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _files,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('Не удалось загрузить список файлов: ${snapshot.error}'));
+          }
+          final files = snapshot.data ?? [];
+          if (files.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.cloud_outlined, size: 62, color: discYouPurple),
+                    SizedBox(height: 14),
+                    Text('Твоё облако пока пустое', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                    SizedBox(height: 8),
+                    Text('Загружай документы, фотографии и видео. Файлы доступны только тебе.',
+                      textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)),
+                  ],
+                ),
+              ),
+            );
+          }
+          return RefreshIndicator(
+            onRefresh: () async => setState(() => _files = _loadFiles()),
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 100),
+              itemCount: files.length,
+              separatorBuilder: (_, __) => const Divider(color: Colors.white10),
+              itemBuilder: (context, index) {
+                final file = files[index];
+                final createdAt = DateTime.tryParse(file['created_at'] as String? ?? '')?.toLocal();
+                final dateLabel = createdAt == null
+                    ? ''
+                    : '${createdAt.day.toString().padLeft(2, '0')}.${createdAt.month.toString().padLeft(2, '0')}.${createdAt.year}';
+                return ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: const Color(0xFF39205F),
+                    child: Icon(_fileIcon(file['mime_type'] as String), color: const Color(0xFFD8BFFF)),
+                  ),
+                  title: Text(file['file_name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text('${_formatSize(file['file_size'] as int)} • $dateLabel',
+                    style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                  onTap: () => _openFile(file),
+                  trailing: IconButton(
+                    tooltip: 'Удалить',
+                    onPressed: () => _deleteFile(file),
+                    icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }
