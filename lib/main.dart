@@ -2342,17 +2342,6 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                 if (!snapshot.hasData) return const Center(
                   child: CircularProgressIndicator());
                 final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(b['created_at'] as String).compareTo(DateTime.parse(a['created_at'] as String)));
-              if (messages.any((m) => m['sender_id'] != Supabase.instance.client.auth.currentUser?.id && m['read_at'] == null)) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) {
-                    Supabase.instance.client.rpc('mark_direct_messages_read',
-                      params: {'p_conversation_id': widget.conversationId});
-                  }
-                });
-              }
-                if(messages.any((m)=>m['sender_id']!=Supabase.instance.client.auth.currentUser?.id&&m['read_at']==null)){
-                  WidgetsBinding.instance.addPostFrameCallback((_) { if(mounted) Supabase.instance.client.rpc('mark_direct_messages_read',params:{'p_conversation_id':widget.conversationId}); });
-                }
                 if (messages.isEmpty) return const Center(
                   child: Text('Пока нет сообщений. Начни разговор!'));
                 return ListView.builder(
@@ -3328,6 +3317,12 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               }
               if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
               final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(b['created_at'] as String).compareTo(DateTime.parse(a['created_at'] as String)));
+              if (messages.any((m) => m['sender_id'] != Supabase.instance.client.auth.currentUser?.id && m['read_at'] == null)) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) Supabase.instance.client.rpc('mark_direct_messages_read',
+                    params: {'p_conversation_id': widget.conversationId});
+                });
+              }
               if (messages.isNotEmpty) {
                 final latest = messages.first;
                 final latestId = latest['id'] as String?;
