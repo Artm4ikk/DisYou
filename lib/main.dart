@@ -4666,6 +4666,7 @@ class DiscYouCallScreen extends StatefulWidget {
 
 class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
   bool _muted = false;
+  bool _cameraEnabled = false;
   bool _ending = false;
   bool _speakerOn = false;
   bool _polling = false;
@@ -4679,6 +4680,7 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
   @override
   void initState() {
     super.initState();
+    _cameraEnabled = widget.isVideo;
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _ending) return;
       final connected = widget.room.remoteParticipants.isNotEmpty;
@@ -4774,6 +4776,30 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
     }
   }
 
+  Future<void> _toggleCamera() async {
+    if (_ending) return;
+    final next = !_cameraEnabled;
+    try {
+      await widget.room.localParticipant?.setCameraEnabled(next);
+      if (mounted) setState(() => _cameraEnabled = next);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось включить камеру: $error')),
+      );
+    }
+  }
+
+  VideoTrack? _firstVideoTrack(dynamic participant) {
+    if (participant == null) return null;
+    for (final publication in participant.videoTrackPublications) {
+      if (publication.subscribed && !publication.muted) {
+        final track = publication.track;
+        if (track is VideoTrack) return track;
+      }
+    }
+    return null;
+  }
+
   Future<void> _toggleMute() async {
     if (_ending) return;
     final next = !_muted;
@@ -4843,52 +4869,142 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
                   children: [
                     const Icon(Icons.lock_rounded, color: Colors.white54, size: 16),
                     const SizedBox(width: 8),
-                    const Text('DiscYou · защищённый аудиозвонок',
-                        style: TextStyle(color: Colors.white60, fontSize: 12)),
+                    Text(
+                       widget.isVideo ? 'DiscYou · защищённый видеозвонок' : 'DiscYou · защищённый аудиозвонок',
+                       style: const TextStyle(color: Colors.white60, fontSize: 12),
+                     ),
                     const Spacer(),
                     const SizedBox(width: 8),
                   ],
                 ),
               ),
-              const Spacer(),
-              Container(
-                width: 142,
-                height: 142,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    colors: [discYouPurple, discYouPink],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+                      Builder(builder: (context) {
+                final remoteParticipants = widget.room.remoteParticipants.values.toList();
+                final remoteParticipant = remoteParticipants.isEmpty ? null : remoteParticipants.first;
+                final remoteTrack = _firstVideoTrack(remoteParticipant);
+                final localTrack = _firstVideoTrack(widget.room.localParticipant);
+                final showVideo = widget.isVideo || _cameraEnabled || remoteTrack != null;
+                if (showVideo) {
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(26),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (remoteTrack != null)
+                              VideoTrackRenderer(remoteTrack)
+                            else
+                              Container(
+                                decoration: const BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [Color(0xFF2C1A45), Color(0xFF0D0A16)],
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 48,
+                                        backgroundColor: discYouPurple,
+                                        child: Text(initials, style: const TextStyle(
+                                          color: Colors.white, fontSize: 38, fontWeight: FontWeight.w800,
+                                        )),
+                                      ),
+                                      const SizedBox(height: 14),
+                                      Text(widget.otherName, style: const TextStyle(
+                                        color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700,
+                                      )),
+                                      const SizedBox(height: 6),
+                                      Text(_status, style: const TextStyle(color: Colors.white60)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            if (localTrack != null)
+                              Positioned(
+                                right: 12,
+                                top: 12,
+                                width: 104,
+                                height: 150,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: VideoTrackRenderer(localTrack),
+                                ),
+                              ),
+                            Positioned(
+                              left: 14,
+                              bottom: 14,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withOpacity(0.55),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  child: Text(
+                                    _connectedAt == null ? _status : _formattedDuration,
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                return Expanded(
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 142,
+                          height: 142,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(
+                              colors: [discYouPurple, discYouPink],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            boxShadow: [
+                              BoxShadow(color: discYouPurple.withOpacity(0.28), blurRadius: 42, spreadRadius: 8),
+                            ],
+                          ),
+                          child: Center(
+                            child: Text(initials,
+                              style: const TextStyle(fontSize: 58, fontWeight: FontWeight.w800, color: Colors.white)),
+                          ),
+                        ),
+                        const SizedBox(height: 30),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: Text(widget.otherName,
+                            textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white)),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(_connectedAt == null ? _status : _formattedDuration,
+                          style: const TextStyle(fontSize: 17, color: Colors.white70)),
+                        const SizedBox(height: 8),
+                        if (_connectedAt != null)
+                          const Text('Соединение установлено',
+                            style: TextStyle(color: Color(0xFF7BE0A2), fontSize: 12))
+                        else
+                          const Text('Ожидаем подключения собеседника',
+                            style: TextStyle(color: Colors.white38, fontSize: 12)),
+                      ],
+                    ),
                   ),
-                  boxShadow: [
-                    BoxShadow(color: discYouPurple.withOpacity(0.28), blurRadius: 42, spreadRadius: 8),
-                  ],
-                ),
-                child: Center(
-                  child: Text(initials,
-                      style: const TextStyle(fontSize: 58, fontWeight: FontWeight.w800, color: Colors.white)),
-                ),
-              ),
-              const SizedBox(height: 30),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Text(widget.otherName,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white)),
-              ),
-              const SizedBox(height: 12),
-              Text(_connectedAt == null ? _status : _formattedDuration,
-                  style: const TextStyle(fontSize: 17, color: Colors.white70)),
-              const SizedBox(height: 8),
-              if (_connectedAt != null)
-                const Text('Соединение установлено',
-                    style: TextStyle(color: Color(0xFF7BE0A2), fontSize: 12))
-              else
-                const Text('Ожидаем подключения собеседника',
-                    style: TextStyle(color: Colors.white38, fontSize: 12)),
+                );
+              }),
               const Spacer(),
               Container(
                 margin: const EdgeInsets.fromLTRB(20, 0, 20, 24),
