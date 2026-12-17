@@ -11,6 +11,7 @@ DiscYou is a Flutter community and messaging app built with Supabase.
 - Phone number linking with SMS verification (requires a configured Supabase SMS provider).
 - User profiles with editable display name, username, avatar and status text, plus a shareable DiscYou ID QR card and QR friend scanner.
 - Private personal cloud storage for documents, images and videos (up to 100 MB per file).
+- Per-user direct-chat wallpapers with five built-in color themes.
 - Communities, membership, text channels and realtime channel messages.
 - Friend requests, friendships and one-to-one direct conversations.
 - Realtime direct messages, private image sharing, video playback, document attachments and recorded voice messages (50 MB media limit).
@@ -47,6 +48,7 @@ Run the SQL files in this order in Supabase Dashboard -> SQL Editor:
 11. `supabase/video_calls.sql`
 12. `supabase/user_cloud.sql`
 13. `supabase/anti_spam.sql`
+14. `supabase/chat_wallpapers.sql`
 
 Some later-stage integrations also require Edge Functions and provider configuration. Do not run the scripts against a production database without reviewing the target project first.
 
