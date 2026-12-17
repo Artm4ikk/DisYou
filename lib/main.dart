@@ -2255,7 +2255,37 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('# ${widget.channelName}')),
+      appBar: AppBar(
+        titleSpacing: 4,
+        title: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: const Color(0xFF39205F),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.tag_rounded, color: Color(0xFFD8BFFF), size: 21),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(widget.channelName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  const Text('Текстовый канал',
+                    style: TextStyle(fontSize: 11, color: Colors.white54, fontWeight: FontWeight.normal)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
       body: Column(
         children: [
           Expanded(
@@ -2320,19 +2350,46 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
           ),
           SafeArea(
             top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+              decoration: BoxDecoration(
+                color: discYouSurface,
+                border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.06))),
+              ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Expanded(child: TextField(
-                    controller: _messageController,
-                    minLines: 1, maxLines: 4, maxLength: 4000,
-                    decoration: const InputDecoration(
-                      hintText: 'Написать сообщение…', counterText: ''),
-                    onSubmitted: (_) => _sendMessage(),
-                  )),
-                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _messageController,
+                      minLines: 1,
+                      maxLines: 4,
+                      maxLength: 4000,
+                      decoration: InputDecoration(
+                        hintText: 'Написать в #${widget.channelName}',
+                        counterText: '',
+                        filled: true,
+                        fillColor: const Color(0xFF171320),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+                        ),
+                      ),
+                      onSubmitted: (_) => _sendMessage(),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
                   IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: discYouPurple,
+                      minimumSize: const Size(48, 48),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
                     onPressed: _sending ? null : _sendMessage,
                     icon: _sending
                       ? const SizedBox(width: 18, height: 18,
@@ -3629,26 +3686,85 @@ class _ExploreCommunitiesTabState extends State<_ExploreCommunitiesTab> {
               return Column(children: items.map((community) {
                 final joined = _joinedIds.contains(community['id']);
                 final description = (community['description'] as String?) ?? '';
-                return Card(
-                  color: discYouSurface,
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: Color(0xFF39205F),
-                      child: Icon(Icons.groups_rounded, color: Color(0xFFD8BFFF)),
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: discYouSurface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: joined
+                        ? discYouPurple.withValues(alpha: 0.42)
+                        : Colors.white.withValues(alpha: 0.07),
                     ),
-                    title: Text(community['name'] as String,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(description.isEmpty ? 'Сообщество DiscYou' : description,
-                      maxLines: 2, overflow: TextOverflow.ellipsis),
-                    trailing: joined
-                        ? const Icon(Icons.check_circle_rounded, color: Colors.green)
-                        : IconButton(
-                            tooltip: 'Вступить',
-                            onPressed: _joining ? null : () => _join(community),
-                            icon: const Icon(Icons.add_circle_outline, color: discYouPurple),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: joined ? () => _open(community) : null,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xFF7543B8), Color(0xFF39205F)],
+                              ),
+                            ),
+                            child: const Icon(Icons.groups_rounded, size: 28, color: Color(0xFFE9DCFF)),
                           ),
-                    onTap: joined ? () => _open(community) : () => _join(community),
+                          const SizedBox(width: 13),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(community['name'] as String,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                                const SizedBox(height: 5),
+                                Text(
+                                  description.isEmpty ? 'Сообщество DiscYou' : description,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.3),
+                                ),
+                                const SizedBox(height: 8),
+                                if (joined)
+                                  const Row(
+                                    children: [
+                                      Icon(Icons.check_circle_rounded, color: Color(0xFF8CDBA5), size: 14),
+                                      SizedBox(width: 5),
+                                      Text('Вы участник', style: TextStyle(color: Color(0xFF8CDBA5), fontSize: 11, fontWeight: FontWeight.w600)),
+                                    ],
+                                  )
+                                else
+                                  const Row(
+                                    children: [
+                                      Icon(Icons.public_rounded, color: Color(0xFFC7A6FF), size: 14),
+                                      SizedBox(width: 5),
+                                      Text('Открытое сообщество', style: TextStyle(color: Color(0xFFC7A6FF), fontSize: 11)),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          if (joined)
+                            const Icon(Icons.chevron_right_rounded, color: Colors.white54)
+                          else
+                            IconButton.filledTonal(
+                              tooltip: 'Вступить',
+                              onPressed: _joining ? null : () => _join(community),
+                              icon: const Icon(Icons.add_rounded),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 );
               }).toList());
