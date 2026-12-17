@@ -330,9 +330,18 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
           if (message['sender_id'] == userId) return;
           if (message['conversation_id'] == _activeDirectConversationId) return;
           final content = message['content'] as String? ?? 'Новое сообщение';
+          final notificationBody = content.startsWith('photo:')
+              ? 'Вам отправили фотографию'
+              : content.startsWith('video:')
+                  ? 'Вам отправили видео'
+                  : content.startsWith('audio:')
+                      ? 'Вам отправили голосовое сообщение'
+                      : content.startsWith('file:')
+                          ? 'Вам отправили файл'
+                          : content;
           SystemSound.play(SystemSoundType.click);
           _showAndroidNotification('messageNotification', {
-            'body': content.startsWith('photo:') ? 'Вам отправили фотографию' : content,
+            'body': notificationBody,
           });
         },
       )
@@ -3838,7 +3847,19 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         );
         if (confirmed == true && mounted) {
           try {
-            await Supabase.instance.client.from('direct_messages').delete().eq('id', messageId);
+            final db = Supabase.instance.client;
+            if (content.startsWith('photo:') || content.startsWith('video:') ||
+                content.startsWith('audio:') || content.startsWith('file:')) {
+              final isPhoto = content.startsWith('photo:');
+              final path = content.substring(isPhoto ? 6 : content.startsWith('file:') ? 5 : 6).split('|').first;
+              final bucket = isPhoto ? 'direct-chat-images' : 'direct-chat-media';
+              try {
+                await db.storage.from(bucket).remove([path]);
+              } catch (storageError) {
+                debugPrint('Media cleanup failed: $storageError');
+              }
+            }
+            await db.from('direct_messages').delete().eq('id', messageId);
           } catch (error) {
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text('Не удалось удалить сообщение: $error')),
