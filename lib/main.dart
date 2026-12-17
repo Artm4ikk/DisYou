@@ -3860,11 +3860,13 @@ class _DirectMessageContent extends StatelessWidget {
       );
     }
 
-    if (content.startsWith('video:') || content.startsWith('file:')) {
+    if (content.startsWith('video:') || content.startsWith('audio:') || content.startsWith('file:')) {
       final isVideo = content.startsWith('video:');
-      final parts = content.substring(isVideo ? 6 : 5).split('|');
+      final isAudio = content.startsWith('audio:');
+      final prefixLength = isVideo || isAudio ? 6 : 5;
+      final parts = content.substring(prefixLength).split('|');
       final path = parts.first;
-      final fileName = parts.length > 1 ? parts[1] : (isVideo ? 'Видео' : 'Файл');
+      final fileName = parts.length > 1 ? parts[1] : (isVideo ? 'Видео' : isAudio ? 'Голосовое сообщение' : 'Файл');
       return FutureBuilder<String>(
         future: Supabase.instance.client.storage
             .from('direct-chat-media')
@@ -3881,11 +3883,110 @@ class _DirectMessageContent extends StatelessWidget {
             );
           }
           if (isVideo) return _DirectVideoPlayer(key: ValueKey(snapshot.data!), url: snapshot.data!);
+          if (isAudio) return _DirectAudioMessage(key: ValueKey(snapshot.data!), url: snapshot.data!);
           return _DirectFileAttachment(url: snapshot.data!, fileName: fileName);
         },
       );
     }
     return Text(content);
+  }
+}
+
+class _DirectAudioMessage extends StatefulWidget {
+  const _DirectAudioMessage({super.key, required this.url});
+  final String url;
+
+  @override
+  State<_DirectAudioMessage> createState() => _DirectAudioMessageState();
+}
+
+class _DirectAudioMessageState extends State<_DirectAudioMessage> {
+  final AudioPlayer _player = AudioPlayer();
+  late final StreamSubscription<PlayerState> _stateSubscription;
+  late final StreamSubscription<Duration> _durationSubscription;
+  late final StreamSubscription<Duration> _positionSubscription;
+  bool _playing = false;
+  Duration _duration = Duration.zero;
+  Duration _position = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _stateSubscription = _player.onPlayerStateChanged.listen((state) {
+      if (mounted) setState(() => _playing = state == PlayerState.playing);
+    });
+    _durationSubscription = _player.onDurationChanged.listen((duration) {
+      if (mounted) setState(() => _duration = duration);
+    });
+    _positionSubscription = _player.onPositionChanged.listen((position) {
+      if (mounted) setState(() => _position = position);
+    });
+  }
+
+  @override
+  void dispose() {
+    _stateSubscription.cancel();
+    _durationSubscription.cancel();
+    _positionSubscription.cancel();
+    unawaited(_player.dispose());
+    super.dispose();
+  }
+
+  Future<void> _togglePlayback() async {
+    if (_playing) {
+      await _player.pause();
+    } else if (_position > Duration.zero && _position < _duration) {
+      await _player.resume();
+    } else {
+      await _player.play(UrlSource(widget.url));
+    }
+  }
+
+  String _formatDuration(Duration duration) {
+    final minutes = duration.inMinutes.toString().padLeft(2, '0');
+    final seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = _duration.inMilliseconds == 0
+        ? 0.0
+        : (_position.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0);
+    return Container(
+      constraints: const BoxConstraints(minWidth: 210, maxWidth: 260),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.16),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(children: [
+        IconButton(
+          onPressed: _togglePlayback,
+          icon: Icon(_playing ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
+              color: discYouPink, size: 32),
+        ),
+        Expanded(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Голосовое сообщение', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(
+              value: progress,
+              minHeight: 3,
+              backgroundColor: Colors.white24,
+              valueColor: const AlwaysStoppedAnimation<Color>(discYouPink),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${_formatDuration(_position)} / ${_formatDuration(_duration)}',
+              style: const TextStyle(fontSize: 9, color: Colors.white60),
+            ),
+          ],
+        )),
+      ]),
+    );
   }
 }
 
