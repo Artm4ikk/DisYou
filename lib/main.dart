@@ -3373,6 +3373,8 @@ class _CommunityVoiceRoomScreenState extends State<_CommunityVoiceRoomScreen> {
     } catch (error) {
       if (next) {
         try { await widget.room.localParticipant?.setCameraEnabled(false); } catch (_) {}
+      } else if (mounted) {
+        setState(() => _cameraEnabled = false);
       }
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Не удалось изменить камеру: $error')),
