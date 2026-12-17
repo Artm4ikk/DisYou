@@ -16,7 +16,7 @@ DiscYou is a Flutter community and messaging app built with Supabase.
 - Friend-only online/offline presence and realtime typing indicators in direct chats.
 - Private community channels with per-channel member access lists; owners and moderators retain access.
 - Channel and direct-chat message replies, editing, deletion and emoji reactions.
-- Audio-call integration using LiveKit and Supabase call signaling (requires deployed Edge Functions and real-device testing).
+- One-to-one audio and video calls using LiveKit and Supabase call signaling, with microphone, camera and speaker controls (requires configured LiveKit secrets and real-device testing).
 - Push-notification integration (requires Firebase and the Supabase push-notification function).
 
 Features are under active development. A successful CI build does not prove that every flow works against production services or on every Android device.
@@ -42,6 +42,7 @@ Run the SQL files in this order in Supabase Dashboard -> SQL Editor:
 8. `supabase/direct_chat_media.sql`
 9. `supabase/presence_and_typing.sql`
 10. `supabase/private_channels.sql`
+11. `supabase/video_calls.sql`
 
 Some later-stage integrations also require Edge Functions and provider configuration. Do not run the scripts against a production database without reviewing the target project first.
 
@@ -61,11 +62,11 @@ Email confirmation may be enabled in Supabase Auth. Phone registration requires 
 
 - Voice recording and playback are implemented in direct chats; device testing is still required.
 - Voice messages, general video/file attachments and channel voice features still need implementation.
-- Group voice rooms and video calls are not complete.
+- Group voice rooms and group video calls are not complete; one-to-one video calls are implemented but still need real-device testing.
 - Community-channel media attachments and custom community emoji are still future work.
 - Friend presence and direct-chat typing indicators are implemented; multi-device and real-network behavior still needs end-to-end testing.
 - Secret chats, QR profiles, cloud storage, moderation automation and DiscYou Plus remain planned.
-- Audio-call integration needs real-device testing with the deployed LiveKit token function.
+- One-to-one audio/video calls need real-device testing with the deployed LiveKit token function.
 - Full account, messaging, permissions, storage and notification flows require end-to-end tests with multiple real accounts.
 
 The project is an active alpha, not a production-ready public release.
