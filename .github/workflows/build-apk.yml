@@ -180,7 +180,10 @@ jobs:
                       when (call.method) {{
                           "start" -> {{
                               val name = call.argument<String>("name") ?: "собеседником"
-                              val intent = Intent(this, CallForegroundService::class.java).putExtra("name", name)
+                              val video = call.argument<Boolean>("video") ?: false
+                              val intent = Intent(this, CallForegroundService::class.java)
+                                  .putExtra("name", name)
+                                  .putExtra("video", video)
                               if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
                               result.success(true)
                           }}
@@ -251,19 +254,22 @@ jobs:
                       manager.createNotificationChannel(NotificationChannel(channelId, "Активный звонок DiscYou", NotificationManager.IMPORTANCE_LOW))
                   }}
                   val name = intent?.getStringExtra("name") ?: "собеседником"
+                  val video = intent?.getBooleanExtra("video", false) == true
                   val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
                       Notification.Builder(this, channelId)
                   }} else {{
                       @Suppress("DEPRECATION")
                       Notification.Builder(this)
                   }}.setSmallIcon(android.R.drawable.sym_call_incoming)
-                    .setContentTitle("DiscYou — аудиозвонок")
+                    .setContentTitle(if (video) "DiscYou — видеозвонок" else "DiscYou — аудиозвонок")
                     .setContentText("Разговор с " + name + " продолжается")
                     .setOngoing(true)
                     .setCategory(Notification.CATEGORY_CALL)
                     .build()
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {{
-                      startForeground(6201, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                      val serviceType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                          (if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
+                      startForeground(6201, notification, serviceType)
                   }} else {{
                       startForeground(6201, notification)
                   }}
@@ -272,7 +278,7 @@ jobs:
               override fun onDestroy() {{ stopForeground(true); super.onDestroy() }}
           }}
           """)
-          print("Android microphone foreground service and notification permissions configured.")
+          print("Android microphone/camera foreground service and notification permissions configured.")
           PY
 
       - name: Install dependencies
