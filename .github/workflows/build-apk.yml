@@ -108,7 +108,7 @@ jobs:
           from pathlib import Path
           path = Path("android/app/src/main/AndroidManifest.xml")
           manifest = path.read_text()
-          permissions = ['android.permission.INTERNET', 'android.permission.RECORD_AUDIO']
+          permissions = ['android.permission.INTERNET', 'android.permission.RECORD_AUDIO', 'android.permission.CAMERA']
           for permission in permissions:
               if permission not in manifest:
                   end = manifest.find('>')
@@ -131,6 +131,7 @@ jobs:
           permissions = [
               "android.permission.INTERNET",
               "android.permission.RECORD_AUDIO",
+              "android.permission.CAMERA",
               "android.permission.POST_NOTIFICATIONS",
               "android.permission.FOREGROUND_SERVICE",
               "android.permission.FOREGROUND_SERVICE_MICROPHONE",
