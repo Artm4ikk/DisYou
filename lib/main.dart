@@ -393,7 +393,7 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
       builder: (dialogContext) => AlertDialog(
         backgroundColor: discYouSurface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Text('Входящий аудиозвонок'),
+        title: Text(call['call_type'] == 'video' ? 'Входящий видеозвонок' : 'Входящий аудиозвонок'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
