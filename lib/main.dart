@@ -2467,7 +2467,6 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
   late final Stream<List<Map<String, dynamic>>> _messageStream;
-  final Set<String> _locallyDeletedMessageIds = <String>{};
 
   @override
   void initState() {
@@ -3275,6 +3274,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   String? _lastObservedMessageId;
   final ImagePicker _imagePicker = ImagePicker();
   late final Stream<List<Map<String, dynamic>>> _messageStream;
+  final Set<String> _locallyDeletedMessageIds = <String>{};
 
   @override
   void initState() {
