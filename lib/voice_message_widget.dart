@@ -27,6 +27,19 @@ class _VoiceMessageContentState extends State<VoiceMessageContent> {
   }
 
   @override
+  void didUpdateWidget(covariant VoiceMessageContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) {
+      // Flutter may reuse this State for the next voice message in a list.
+      // Refresh the signed URL so the new bubble never plays the previous file.
+      unawaited(_player.stop());
+      _url = Supabase.instance.client.storage
+          .from('direct-chat-images')
+          .createSignedUrl(widget.path, 60 * 60);
+    }
+  }
+
+  @override
   void dispose() {
     unawaited(_player.dispose());
     super.dispose();
