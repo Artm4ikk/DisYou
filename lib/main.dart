@@ -1237,6 +1237,48 @@ class _ProfileTabState extends State<_ProfileTab> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: Color(int.parse(selectedColor.replaceFirst('#', ''), radix: 16) | 0xFF000000).withOpacity(0.20),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Color(int.parse(selectedColor.replaceFirst('#', ''), radix: 16) | 0xFF000000).withOpacity(0.55)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          CircleAvatar(
+                            radius: 21,
+                            backgroundColor: discYouSurface,
+                            backgroundImage: _avatarUrl == null ? null : NetworkImage(_avatarUrl!),
+                            child: _avatarUrl == null ? const Icon(Icons.person, color: Colors.white70) : null,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_displayName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                              Text(_username, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                            ],
+                          )),
+                          const Icon(Icons.visibility_outlined, color: Colors.white54, size: 18),
+                        ]),
+                        const SizedBox(height: 10),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: bioController,
+                          builder: (context, value, _) => Text(
+                            value.text.trim().isEmpty ? 'Предпросмотр раздела «Обо мне»' : value.text,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white70, height: 1.3),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   TextField(
                     controller: bioController,
                     maxLength: 190,
