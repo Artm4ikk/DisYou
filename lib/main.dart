@@ -2486,6 +2486,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
   final _searchController = TextEditingController();
   bool _loading = true;
   bool _searching = false;
+  final Set<String> _sendingRequests = {};
   List<Map<String, dynamic>> _searchResults = [];
   List<Map<String, dynamic>> _friends = [];
   List<Map<String, dynamic>> _incoming = [];
@@ -2637,7 +2638,8 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
 
   Future<void> _sendFriendRequest(String receiverId) async {
     final userId = _userId;
-    if (userId == null) return;
+    if (userId == null || _sendingRequests.contains(receiverId)) return;
+    setState(() => _sendingRequests.add(receiverId));
     try {
       await Supabase.instance.client.from('friend_requests').insert({
         'sender_id': userId,
@@ -2656,6 +2658,42 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
           ? 'Заявка этому пользователю уже отправлена.'
           : 'Не удалось отправить заявку. Возможно, вы уже друзья.';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _sendingRequests.remove(receiverId));
+    }
+  }
+
+  Future<void> _cancelFriendRequest(String requestId) async {
+    if (_userId == null || _sendingRequests.contains(requestId)) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Отменить заявку?'),
+        content: const Text('Отправленная заявка будет отменена.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Назад')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Отменить заявку')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _sendingRequests.add(requestId));
+    try {
+      final rows = await Supabase.instance.client.from('friend_requests')
+          .delete()
+          .eq('id', requestId).eq('sender_id', _userId!)
+          .eq('status', 'pending').select('id');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(rows.isEmpty ? 'Заявка уже изменилась. Обнови список.' : 'Заявка отменена.'),
+      ));
+      await _loadAll();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось отменить заявку. Попробуй ещё раз.')),
+      );
+    } finally {
+      if (mounted) setState(() => _sendingRequests.remove(requestId));
     }
   }
 
@@ -2675,6 +2713,37 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
           SnackBar(content: Text('Не удалось обработать заявку: $error')),
         );
       }
+    }
+  }
+
+  Future<void> _removeFriend(Map<String, dynamic> person) async {
+    final userId = _userId;
+    final friendId = person['id'] as String?;
+    if (userId == null || friendId == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить из друзей?'),
+        content: const Text('Переписка останется в личных чатах.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Удалить')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ids = [userId, friendId]..sort();
+    try {
+      final removed = await Supabase.instance.client.rpc('remove_friend', params: {'p_friend_id': friendId}) as bool;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(!removed ? 'Не удалось удалить друга. Обнови список.' : 'Друг удалён.'),
+      ));
+      await _loadAll();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось удалить друга. Попробуй ещё раз.')),
+      );
     }
   }
 
@@ -2789,7 +2858,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                             ? const Text('Отправлено', style: TextStyle(color: Colors.white54))
                             : IconButton(
                                 tooltip: 'Добавить в друзья',
-                                onPressed: () => _sendFriendRequest(person['id'] as String),
+                                onPressed: _sendingRequests.contains(person['id']) ? null : () => _sendFriendRequest(person['id'] as String),
                                 icon: const Icon(Icons.person_add_alt_1, color: discYouPurple),
                               ));
                   }),
@@ -2818,7 +2887,11 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                   const Text('ОТПРАВЛЕННЫЕ ЗАЯВКИ', style: TextStyle(color: Colors.white54, fontWeight: FontWeight.bold)),
                   ..._outgoing.map((request) => _personTile(
                     request['person'] as Map<String, dynamic>,
-                    trailing: const Text('Ожидание', style: TextStyle(color: Colors.white54)),
+                    trailing: IconButton(
+                      tooltip: 'Отменить заявку',
+                      onPressed: _sendingRequests.contains(request['id']) ? null : () => _cancelFriendRequest(request['id'] as String),
+                      icon: const Icon(Icons.cancel_outlined, color: Colors.white54),
+                    ),
                   )),
                 ],
                 const SizedBox(height: 22),
@@ -2836,7 +2909,15 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                   ..._friends.map((person) => _personTile(
                     person,
                     showPresence: true,
-                    trailing: const Icon(Icons.chat_bubble_outline, color: discYouPurple),
+                    trailing: PopupMenuButton<String>(
+                      tooltip: 'Действия с другом',
+                      onSelected: (action) {
+                        if (action == 'remove') _removeFriend(person);
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'remove', child: Text('Удалить из друзей')),
+                      ],
+                    ),
                     onTap: () => _openChat(person),
                   )),
                 const SizedBox(height: 22),
@@ -3166,6 +3247,32 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
+  Future<void> _deleteChat() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить чат целиком?'),
+        content: const Text('Вся переписка исчезнет у обоих участников. Друг останется в списке друзей. Отменить удаление нельзя.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Удалить чат')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final deleted = await Supabase.instance.client.rpc('delete_direct_chat', params: {'p_conversation_id': widget.conversationId}) as bool;
+      if (!mounted) return;
+      if (deleted) {
+        Navigator.of(context).pop();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Не удалось удалить чат.')));
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ошибка удаления чата.')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -3195,7 +3302,14 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             ],
           )),
         ]),
-        actions: [IconButton(tooltip: 'Аудиозвонок', onPressed: _calling ? null : _startAudioCall, icon: _calling ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.call_rounded))],
+        actions: [
+          IconButton(tooltip: 'Аудиозвонок', onPressed: _calling ? null : _startAudioCall, icon: _calling ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.call_rounded)),
+          PopupMenuButton<String>(
+            tooltip: 'Действия с чатом',
+            onSelected: (value) { if (value == 'delete') _deleteChat(); },
+            itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Удалить чат'))],
+          ),
+        ],
       ),
       body: Column(children: [
         Expanded(
@@ -3240,12 +3354,53 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     child: GestureDetector(
                       onLongPress: () async {
                         final content = message['content'] as String;
-                        if (content.startsWith('photo:') || content.startsWith('voice:')) return;
-                        await Clipboard.setData(ClipboardData(text: content));
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                        final isMedia = content.startsWith('photo:') || content.startsWith('voice:');
+                        final action = await showModalBottomSheet<String>(
+                          context: context,
+                          builder: (sheetContext) => SafeArea(
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              if (!isMedia) ListTile(
+                                leading: const Icon(Icons.copy_rounded),
+                                title: const Text('Копировать'),
+                                onTap: () => Navigator.pop(sheetContext, 'copy'),
+                              ),
+                              if (mine) ListTile(
+                                leading: const Icon(Icons.delete_outline),
+                                title: const Text('Удалить сообщение'),
+                                onTap: () => Navigator.pop(sheetContext, 'delete'),
+                              ),
+                            ]),
+                          ),
+                        );
+                        if (!context.mounted) return;
+                        if (action == 'copy') {
+                          await Clipboard.setData(ClipboardData(text: content));
+                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('Сообщение скопировано')),
                           );
+                        } else if (action == 'delete') {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text('Удалить сообщение?'),
+                              content: const Text('Сообщение будет удалено из переписки.'),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+                                FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Удалить')),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true || !context.mounted) return;
+                          try {
+                            final deleted = await Supabase.instance.client.rpc('delete_own_direct_message', params: {'p_message_id': message['id']}) as bool;
+                            if (context.mounted && !deleted) ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Не удалось удалить сообщение.')),
+                            );
+                          } catch (_) {
+                            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Ошибка удаления сообщения.')),
+                            );
+                          }
                         }
                       },
                       child: Container(
