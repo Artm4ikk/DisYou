@@ -2547,8 +2547,15 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
           .select('id,user_one,user_two,created_at')
           .or('user_one.eq.' + userId + ',user_two.eq.' + userId)
           .order('created_at', ascending: false);
+      final hiddenRows = await db.from('direct_conversation_user_state')
+          .select('conversation_id').eq('user_id', userId);
+      final hiddenConversationIds = hiddenRows
+          .map<String>((row) => row['conversation_id'] as String).toSet();
+      final visibleChatRows = chatRows
+          .where((row) => !hiddenConversationIds.contains(row['id'] as String))
+          .toList();
       final otherIds = <String>[];
-      for (final row in chatRows) {
+      for (final row in visibleChatRows) {
         otherIds.add(row['user_one'] == userId ? row['user_two'] as String : row['user_one'] as String);
       }
       final uniqueOtherIds = otherIds.toSet().toList();
@@ -2561,7 +2568,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
       }
       final profileMap = {for (final p in otherProfiles) p['id'] as String: p};
       final chats = <Map<String, dynamic>>[];
-      for (final row in chatRows) {
+      for (final row in visibleChatRows) {
         final otherId = row['user_one'] == userId ? row['user_two'] as String : row['user_one'] as String;
         chats.add({...row, 'other_profile': profileMap[otherId] ?? {'id': otherId, 'username': 'пользователь'}});
       }
@@ -2709,6 +2716,10 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
               .eq('user_one', ids[0]).eq('user_two', ids[1]).single();
         }
       }
+      await db.from('direct_conversation_user_state')
+          .delete()
+          .eq('conversation_id', conversation!['id'] as String)
+          .eq('user_id', userId);
       if (!mounted) return;
       await Navigator.push(context, MaterialPageRoute(
         builder: (_) => DirectChatScreen(
@@ -2725,6 +2736,73 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
           SnackBar(content: Text('Не удалось открыть чат: $error')),
         );
       }
+    }
+  }
+
+  Future<void> _confirmDeleteChat(Map<String, dynamic> chat) async {
+    var deleteForAll = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor: discYouSurface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('Удалить чат?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Переписка будет удалена из списка чатов.'),
+              const SizedBox(height: 10),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: deleteForAll,
+                activeColor: discYouPurple,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('Удалить у всех?'),
+                subtitle: const Text('Сообщения исчезнут у обоих собеседников.'),
+                onChanged: (value) => setDialogState(() => deleteForAll = value ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Удалить'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) return;
+    final conversationId = chat['id'] as String;
+    try {
+      if (deleteForAll) {
+        await db.from('direct_conversations').delete().eq('id', conversationId);
+      } else {
+        await db.from('direct_conversation_user_state').upsert({
+          'conversation_id': conversationId,
+          'user_id': userId,
+          'hidden_at': DateTime.now().toUtc().toIso8601String(),
+        }, onConflict: 'conversation_id,user_id');
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(deleteForAll ? 'Чат удалён у обоих собеседников.' : 'Чат удалён только у тебя.'),
+      ));
+      await _loadAll();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось удалить чат: $error')),
+      );
     }
   }
 
@@ -2858,7 +2936,14 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                     return _personTile(
                       person,
                       showPresence: true,
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(
+                          tooltip: 'Удалить чат',
+                          onPressed: () => _confirmDeleteChat(chat),
+                          icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ]),
                       onTap: () => _openChat(person),
                     );
                   }),
