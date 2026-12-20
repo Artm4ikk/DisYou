@@ -2680,7 +2680,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
     setState(() => _sendingRequests.add(requestId));
     try {
       final rows = await Supabase.instance.client.from('friend_requests')
-          .update({'status': 'cancelled'})
+          .delete()
           .eq('id', requestId).eq('sender_id', _userId!)
           .eq('status', 'pending').select('id');
       if (!mounted) return;
