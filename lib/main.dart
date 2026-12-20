@@ -2294,6 +2294,33 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
     }
   }
 
+  Future<void> _togglePinnedMessage(Map<String, dynamic> message) async {
+    final id = message['id'] as String;
+    final pinned = message['pinned_at'] != null;
+    try {
+      final userId = Supabase.instance.client.auth.currentUser?.id;
+      await Supabase.instance.client.from('direct_messages').update({
+        'pinned_at': pinned ? null : DateTime.now().toUtc().toIso8601String(),
+        'pinned_by': pinned ? null : userId,
+      }).eq('id', id);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось изменить закрепление: $error')),
+      );
+    }
+  }
+
+  Future<void> _deleteDirectMessage(Map<String, dynamic> message) async {
+    try {
+      await Supabase.instance.client.from('direct_messages')
+          .delete().eq('id', message['id'] as String);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось удалить сообщение: $error')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -3240,13 +3267,36 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     child: GestureDetector(
                       onLongPress: () async {
                         final content = message['content'] as String;
-                        if (content.startsWith('photo:') || content.startsWith('voice:')) return;
-                        await Clipboard.setData(ClipboardData(text: content));
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Сообщение скопировано')),
-                          );
-                        }
+                        final pinned = message['pinned_at'] != null;
+                        final action = await showModalBottomSheet<String>(
+                          context: context,
+                          backgroundColor: discYouSurface,
+                          builder: (sheetContext) => SafeArea(
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              ListTile(
+                                leading: const Icon(Icons.push_pin_rounded, color: discYouPurple),
+                                title: Text(pinned ? 'Открепить сообщение' : 'Закрепить сообщение'),
+                                onTap: () => Navigator.pop(sheetContext, 'pin'),
+                              ),
+                              if (mine)
+                                ListTile(
+                                  leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                                  title: const Text('Удалить сообщение'),
+                                  onTap: () => Navigator.pop(sheetContext, 'delete'),
+                                ),
+                              if (!content.startsWith('photo:') && !content.startsWith('voice:'))
+                                ListTile(
+                                  leading: const Icon(Icons.copy_rounded),
+                                  title: const Text('Копировать текст'),
+                                  onTap: () => Navigator.pop(sheetContext, 'copy'),
+                                ),
+                            ]),
+                          ),
+                        );
+                        if (!mounted || action == null) return;
+                        if (action == 'pin') await _togglePinnedMessage(message);
+                        if (action == 'delete') await _deleteDirectMessage(message);
+                        if (action == 'copy') await Clipboard.setData(ClipboardData(text: content));
                       },
                       child: Container(
                         constraints: const BoxConstraints(maxWidth: 320),
@@ -3271,6 +3321,15 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (message['pinned_at'] != null)
+                              const Padding(
+                                padding: EdgeInsets.only(bottom: 4),
+                                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                  Icon(Icons.push_pin_rounded, size: 12, color: Colors.amber),
+                                  SizedBox(width: 4),
+                                  Text('Закреплено', style: TextStyle(fontSize: 10, color: Colors.amber)),
+                                ]),
+                              ),
                             _DirectMessageContent(content: message['content'] as String),
                             const SizedBox(height: 4),
                             Text(timeLabel, style: const TextStyle(fontSize: 10, color: Colors.white54)),
