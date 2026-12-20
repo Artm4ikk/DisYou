@@ -19,3 +19,18 @@ drop policy if exists "Participants can delete direct conversations for everyone
 create policy "Participants can delete direct conversations for everyone" on public.direct_conversations for delete to authenticated using ((select auth.uid()) in (user_one, user_two));
 
 grant delete on public.direct_conversations to authenticated;
+
+drop policy if exists "Users can update their own direct conversation state" on public.direct_conversation_user_state;
+create policy "Users can update their own direct conversation state"
+on public.direct_conversation_user_state for update to authenticated
+using ((select auth.uid()) = user_id)
+with check (
+  (select auth.uid()) = user_id
+  and exists (
+    select 1 from public.direct_conversations c
+    where c.id = conversation_id
+      and (select auth.uid()) in (c.user_one, c.user_two)
+  )
+);
+create index if not exists direct_conversation_user_state_user_hidden_idx
+  on public.direct_conversation_user_state(user_id, hidden_at desc);
