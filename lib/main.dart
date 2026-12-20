@@ -1267,7 +1267,13 @@ class _ProfileTabState extends State<_ProfileTab> {
                           Expanded(child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(_displayName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: displayNameController,
+                                builder: (context, value, _) => Text(
+                                  value.text.trim().isEmpty ? _displayName : value.text,
+                                  style: const TextStyle(fontWeight: FontWeight.w800),
+                                ),
+                              ),
                               Text(_username, style: const TextStyle(color: Colors.white60, fontSize: 12)),
                             ],
                           )),
