@@ -2734,11 +2734,10 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
     if (confirmed != true || !mounted) return;
     final ids = [userId, friendId]..sort();
     try {
-      final rows = await Supabase.instance.client.from('friendships')
-          .delete().eq('user_low', ids[0]).eq('user_high', ids[1]).select('user_low');
+      final removed = await Supabase.instance.client.rpc('remove_friend', params: {'p_friend_id': friendId}) as bool;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(rows.isEmpty ? 'Не удалось удалить друга. Обнови список.' : 'Друг удалён.'),
+        content: Text(!removed ? 'Не удалось удалить друга. Обнови список.' : 'Друг удалён.'),
       ));
       await _loadAll();
     } catch (_) {
@@ -3248,6 +3247,32 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
+  Future<void> _deleteChat() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить чат целиком?'),
+        content: const Text('Вся переписка исчезнет у обоих участников. Друг останется в списке друзей. Отменить удаление нельзя.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Удалить чат')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final deleted = await Supabase.instance.client.rpc('delete_direct_chat', params: {'p_conversation_id': widget.conversationId}) as bool;
+      if (!mounted) return;
+      if (deleted) {
+        Navigator.of(context).pop();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Не удалось удалить чат.')));
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ошибка удаления чата.')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -3277,7 +3302,14 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             ],
           )),
         ]),
-        actions: [IconButton(tooltip: 'Аудиозвонок', onPressed: _calling ? null : _startAudioCall, icon: _calling ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.call_rounded))],
+        actions: [
+          IconButton(tooltip: 'Аудиозвонок', onPressed: _calling ? null : _startAudioCall, icon: _calling ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.call_rounded)),
+          PopupMenuButton<String>(
+            tooltip: 'Действия с чатом',
+            onSelected: (value) { if (value == 'delete') _deleteChat(); },
+            itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Удалить чат'))],
+          ),
+        ],
       ),
       body: Column(children: [
         Expanded(
@@ -3360,10 +3392,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                           );
                           if (confirmed != true || !context.mounted) return;
                           try {
-                            final deleted = await Supabase.instance.client.from('direct_messages')
-                                .delete().eq('id', message['id']).eq('sender_id', Supabase.instance.client.auth.currentUser!.id)
-                                .select('id');
-                            if (context.mounted && deleted.isEmpty) ScaffoldMessenger.of(context).showSnackBar(
+                            final deleted = await Supabase.instance.client.rpc('delete_own_direct_message', params: {'p_message_id': message['id']}) as bool;
+                            if (context.mounted && !deleted) ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(content: Text('Не удалось удалить сообщение.')),
                             );
                           } catch (_) {
