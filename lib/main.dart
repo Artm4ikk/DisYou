@@ -2297,32 +2297,6 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
     }
   }
 
-  Future<void> _togglePinnedMessage(Map<String, dynamic> message) async {
-    final id = message['id'] as String;
-    final pinned = message['pinned_at'] != null;
-    try {
-      final userId = Supabase.instance.client.auth.currentUser?.id;
-      await Supabase.instance.client.from('direct_messages').update({
-        'pinned_at': pinned ? null : DateTime.now().toUtc().toIso8601String(),
-        'pinned_by': pinned ? null : userId,
-      }).eq('id', id);
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось изменить закрепление: $error')),
-      );
-    }
-  }
-
-  Future<void> _deleteDirectMessage(Map<String, dynamic> message) async {
-    try {
-      await Supabase.instance.client.from('direct_messages')
-          .delete().eq('id', message['id'] as String);
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось удалить сообщение: $error')),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -3248,6 +3222,34 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       if (mounted) setState(() => _sending = false);
     }
   }
+
+  Future<void> _togglePinnedMessage(Map<String, dynamic> message) async {
+    final id = message['id'] as String;
+    final pinned = message['pinned_at'] != null;
+    try {
+      final userId = Supabase.instance.client.auth.currentUser?.id;
+      await Supabase.instance.client.from('direct_messages').update({
+        'pinned_at': pinned ? null : DateTime.now().toUtc().toIso8601String(),
+        'pinned_by': pinned ? null : userId,
+      }).eq('id', id);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось изменить закрепление: $error')),
+      );
+    }
+  }
+
+  Future<void> _deleteDirectMessage(Map<String, dynamic> message) async {
+    try {
+      await Supabase.instance.client.from('direct_messages')
+          .delete().eq('id', message['id'] as String);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось удалить сообщение: $error')),
+      );
+    }
+  }
+
 
   @override
   Widget build(BuildContext context) {
