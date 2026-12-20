@@ -1075,6 +1075,8 @@ class _ProfileTabState extends State<_ProfileTab> {
   String? _avatarUrl;
   String? _bannerUrl;
   String _bio = '';
+  String _pronouns = '';
+  String _profilePrimaryColor = '#171126';
   String _profileColor = '#9B5CFF';
   Map<String, dynamic> _socialLinks = {};
   bool _saving = false;
@@ -1092,7 +1094,7 @@ class _ProfileTabState extends State<_ProfileTab> {
     try {
       final profile = await Supabase.instance.client
           .from('profiles')
-          .select('username,display_name,status_text,avatar_url,bio,banner_url,profile_color,social_links')
+          .select('username,display_name,status_text,avatar_url,bio,banner_url,profile_color,profile_primary_color,pronouns,social_links')
           .eq('id', user.id)
           .maybeSingle();
       if (!mounted || profile == null) return;
@@ -1109,6 +1111,8 @@ class _ProfileTabState extends State<_ProfileTab> {
         final banner = profile['banner_url'];
         _bannerUrl = banner is String && banner.isNotEmpty ? banner : null;
         _bio = profile['bio'] as String? ?? '';
+        _pronouns = profile['pronouns'] as String? ?? '';
+        _profilePrimaryColor = profile['profile_primary_color'] as String? ?? '#171126';
         _profileColor = profile['profile_color'] as String? ?? '#9B5CFF';
         final links = profile['social_links'];
         _socialLinks = links is Map ? Map<String, dynamic>.from(links) : {};
@@ -1212,12 +1216,14 @@ class _ProfileTabState extends State<_ProfileTab> {
 
   Future<void> _editProfileSettings() async {
     final displayNameController = TextEditingController(text: _displayName);
+    final pronounsController = TextEditingController(text: _pronouns);
     final bioController = TextEditingController(text: _bio);
     final websiteController = TextEditingController(text: _socialLinks['website'] as String? ?? '');
     final instagramController = TextEditingController(text: _socialLinks['instagram'] as String? ?? '');
     final youtubeController = TextEditingController(text: _socialLinks['youtube'] as String? ?? '');
     final tiktokController = TextEditingController(text: _socialLinks['tiktok'] as String? ?? '');
     var selectedColor = _profileColor;
+    var selectedPrimaryColor = _profilePrimaryColor;
     const colors = <String, Color>{
       '#9B5CFF': Color(0xFF9B5CFF),
       '#E45BFF': Color(0xFFE45BFF),
@@ -1244,14 +1250,20 @@ class _ProfileTabState extends State<_ProfileTab> {
                     decoration: const InputDecoration(labelText: 'Отображаемое имя'),
                   ),
                   const SizedBox(height: 10),
+                  TextField(
+                    controller: pronounsController,
+                    maxLength: 32,
+                    decoration: const InputDecoration(labelText: 'Местоимения', hintText: 'Например: он/его'),
+                  ),
+                  const SizedBox(height: 10),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
                     margin: const EdgeInsets.only(bottom: 14),
                     decoration: BoxDecoration(
-                      color: Color(int.parse(selectedColor.replaceFirst('#', ''), radix: 16) | 0xFF000000).withOpacity(0.20),
+                      color: Color(int.parse(selectedPrimaryColor.replaceFirst('#', ''), radix: 16) | 0xFF000000).withOpacity(0.72),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Color(int.parse(selectedColor.replaceFirst('#', ''), radix: 16) | 0xFF000000).withOpacity(0.55)),
+                      border: Border.all(color: Color(int.parse(selectedColor.replaceFirst('#', ''), radix: 16) | 0xFF000000).withOpacity(0.85), width: 2),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1311,7 +1323,32 @@ class _ProfileTabState extends State<_ProfileTab> {
                   TextField(controller: tiktokController,
                     decoration: const InputDecoration(labelText: 'TikTok', hintText: '@username или ссылка')),
                   const SizedBox(height: 16),
-                  const Align(alignment: Alignment.centerLeft, child: Text('Цвет профиля')),
+                  const Align(alignment: Alignment.centerLeft, child: Text('Основной цвет')),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: colors.entries.map((entry) => InkWell(
+                      onTap: () => setDialogState(() => selectedPrimaryColor = entry.key),
+                      borderRadius: BorderRadius.circular(30),
+                      child: Container(
+                        width: 38, height: 38,
+                        decoration: BoxDecoration(
+                          color: entry.value,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: selectedPrimaryColor == entry.key ? Colors.white : Colors.transparent,
+                            width: 3,
+                          ),
+                        ),
+                        child: selectedPrimaryColor == entry.key
+                            ? const Icon(Icons.check, color: Colors.white, size: 20)
+                            : null,
+                      ),
+                    )).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  const Align(alignment: Alignment.centerLeft, child: Text('Акцентный цвет')),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 12,
@@ -1347,7 +1384,7 @@ class _ProfileTabState extends State<_ProfileTab> {
       ),
     );
     if (confirmed != true || !mounted) {
-      displayNameController.dispose(); bioController.dispose(); websiteController.dispose(); instagramController.dispose();
+      displayNameController.dispose(); pronounsController.dispose(); bioController.dispose(); websiteController.dispose(); instagramController.dispose();
       youtubeController.dispose(); tiktokController.dispose();
       return;
     }
@@ -1358,8 +1395,9 @@ class _ProfileTabState extends State<_ProfileTab> {
       if (tiktokController.text.trim().isNotEmpty) 'tiktok': tiktokController.text.trim(),
     };
     final displayName = displayNameController.text.trim();
+    final pronouns = pronounsController.text.trim();
     final bio = bioController.text.trim();
-    displayNameController.dispose(); bioController.dispose(); websiteController.dispose(); instagramController.dispose();
+    displayNameController.dispose(); pronounsController.dispose(); bioController.dispose(); websiteController.dispose(); instagramController.dispose();
     youtubeController.dispose(); tiktokController.dispose();
     setState(() => _saving = true);
     try {
@@ -1370,9 +1408,11 @@ class _ProfileTabState extends State<_ProfileTab> {
       }
       await Supabase.instance.client.from('profiles').update({
         'display_name': displayName,
+        'pronouns': pronouns,
         'bio': bio,
         'social_links': links,
         'profile_color': selectedColor,
+        'profile_primary_color': selectedPrimaryColor,
       }).eq('id', user.id);
       await Supabase.instance.client.auth.updateUser(
         UserAttributes(data: {'display_name': displayName}),
@@ -1380,9 +1420,11 @@ class _ProfileTabState extends State<_ProfileTab> {
       if (!mounted) return;
       setState(() {
         _displayName = displayName;
+        _pronouns = pronouns;
         _bio = bio;
         _socialLinks = links;
         _profileColor = selectedColor;
+        _profilePrimaryColor = selectedPrimaryColor;
       });
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Настройки профиля сохранены.')));
     } catch (error) {
@@ -1638,6 +1680,10 @@ class _ProfileTabState extends State<_ProfileTab> {
             const SizedBox(height: 4),
             Text(_username,
               style: const TextStyle(color: Color(0xFFC7A6FF), fontSize: 16)),
+            if (_pronouns.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(_pronouns, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+            ],
             if (_bio.isNotEmpty) ...[
               const SizedBox(height: 10),
               Text(_bio, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, height: 1.4)),
