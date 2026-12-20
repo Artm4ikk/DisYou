@@ -1755,15 +1755,10 @@ class _ProfileTabState extends State<_ProfileTab> {
                             Text('$earnedAchievementCount/25', style: const TextStyle(color: Colors.white70)),
                             IconButton(onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close)),
                           ]),
-                          const Text('Листай вправо, чтобы увидеть все достижения', style: TextStyle(color: Colors.white60)),
-                          const SizedBox(height: 16),
-                          SizedBox(
-                            height: 190,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: 25,
-                              separatorBuilder: (_, __) => const SizedBox(width: 12),
-                              itemBuilder: (_, index) => <Widget>[
+                          const Text('Листай влево, чтобы увидеть остальные достижения', style: TextStyle(color: Colors.white60)),
+                          const SizedBox(height: 12),
+                          _AchievementGallery(
+                            children: <Widget>[
                 _ProfileAchievement(
                   icon: Icons.rocket_launch_rounded,
                   title: 'Первый шаг',
@@ -1939,8 +1934,7 @@ class _ProfileTabState extends State<_ProfileTab> {
                   earned: _avatarUrl != null && _bannerUrl != null && _bio.trim().isNotEmpty && _socialLinks.isNotEmpty,
                   color: const Color(0xFFFFC857),
                 ),
-                              ][index],
-                            ),
+                            ],
                           ),
                         ],
                       ),
@@ -2046,6 +2040,45 @@ class _ProfileActionButton extends StatelessWidget {
   }
 }
 
+
+// A visible scrollbar makes the horizontal collection discoverable.
+class _AchievementGallery extends StatefulWidget {
+  const _AchievementGallery({required this.children});
+  final List<Widget> children;
+
+  @override
+  State<_AchievementGallery> createState() => _AchievementGalleryState();
+}
+
+class _AchievementGalleryState extends State<_AchievementGallery> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 204,
+      child: Scrollbar(
+        controller: _controller,
+        thumbVisibility: true,
+        interactive: true,
+        child: ListView.separated(
+          controller: _controller,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(bottom: 12, right: 4),
+          itemCount: widget.children.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, index) => widget.children[index],
+        ),
+      ),
+    );
+  }
+}
 
 class _ProfileAchievement extends StatelessWidget {
   const _ProfileAchievement({
