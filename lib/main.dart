@@ -2486,6 +2486,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
   final _searchController = TextEditingController();
   bool _loading = true;
   bool _searching = false;
+  final Set<String> _sendingRequests = {};
   List<Map<String, dynamic>> _searchResults = [];
   List<Map<String, dynamic>> _friends = [];
   List<Map<String, dynamic>> _incoming = [];
@@ -2637,7 +2638,8 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
 
   Future<void> _sendFriendRequest(String receiverId) async {
     final userId = _userId;
-    if (userId == null) return;
+    if (userId == null || _sendingRequests.contains(receiverId)) return;
+    setState(() => _sendingRequests.add(receiverId));
     try {
       await Supabase.instance.client.from('friend_requests').insert({
         'sender_id': userId,
@@ -2656,6 +2658,8 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
           ? 'Заявка этому пользователю уже отправлена.'
           : 'Не удалось отправить заявку. Возможно, вы уже друзья.';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _sendingRequests.remove(receiverId));
     }
   }
 
@@ -2789,7 +2793,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                             ? const Text('Отправлено', style: TextStyle(color: Colors.white54))
                             : IconButton(
                                 tooltip: 'Добавить в друзья',
-                                onPressed: () => _sendFriendRequest(person['id'] as String),
+                                onPressed: _sendingRequests.contains(person['id']) ? null : () => _sendFriendRequest(person['id'] as String),
                                 icon: const Icon(Icons.person_add_alt_1, color: discYouPurple),
                               ));
                   }),
