@@ -17,3 +17,5 @@ create policy "Users can restore their own direct conversations" on public.direc
 grant select, insert, update, delete on public.direct_conversation_user_state to authenticated;
 drop policy if exists "Participants can delete direct conversations for everyone" on public.direct_conversations;
 create policy "Participants can delete direct conversations for everyone" on public.direct_conversations for delete to authenticated using ((select auth.uid()) in (user_one, user_two));
+
+grant delete on public.direct_conversations to authenticated;
