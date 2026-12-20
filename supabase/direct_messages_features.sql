@@ -37,3 +37,6 @@ using (
 
 grant update (pinned_at, pinned_by) on public.direct_messages to authenticated;
 grant delete on public.direct_messages to authenticated;
+
+-- Required by the push-notification Edge Function when it looks up device tokens.
+grant select, delete on table public.push_tokens to service_role;
