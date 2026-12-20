@@ -2716,6 +2716,38 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
     }
   }
 
+  Future<void> _removeFriend(Map<String, dynamic> person) async {
+    final userId = _userId;
+    final friendId = person['id'] as String?;
+    if (userId == null || friendId == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить из друзей?'),
+        content: const Text('Переписка останется в личных чатах.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Удалить')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ids = [userId, friendId]..sort();
+    try {
+      final rows = await Supabase.instance.client.from('friendships')
+          .delete().eq('user_low', ids[0]).eq('user_high', ids[1]).select('user_low');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(rows.isEmpty ? 'Не удалось удалить друга. Обнови список.' : 'Друг удалён.'),
+      ));
+      await _loadAll();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось удалить друга. Попробуй ещё раз.')),
+      );
+    }
+  }
+
   Future<void> _openChat(Map<String, dynamic> person) async {
     final userId = _userId;
     final friendId = person['id'] as String?;
@@ -2878,7 +2910,15 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                   ..._friends.map((person) => _personTile(
                     person,
                     showPresence: true,
-                    trailing: const Icon(Icons.chat_bubble_outline, color: discYouPurple),
+                    trailing: PopupMenuButton<String>(
+                      tooltip: 'Действия с другом',
+                      onSelected: (action) {
+                        if (action == 'remove') _removeFriend(person);
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'remove', child: Text('Удалить из друзей')),
+                      ],
+                    ),
                     onTap: () => _openChat(person),
                   )),
                 const SizedBox(height: 22),
