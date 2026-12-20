@@ -1730,27 +1730,40 @@ class _ProfileTabState extends State<_ProfileTab> {
               ),
             ],
             const SizedBox(height: 18),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Row(
-                children: [
-                  const Icon(Icons.emoji_events_rounded, color: Color(0xFFFFC857), size: 22),
-                  const SizedBox(width: 8),
-                  const Text('Достижения и значки',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  const Spacer(),
-                  Text(
-                    '$earnedAchievementCount/25',
-                    style: const TextStyle(color: Colors.white54, fontWeight: FontWeight.w700),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: discYouSurface,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
+                  builder: (sheetContext) => SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(children: [
+                            const Icon(Icons.emoji_events_rounded, color: Color(0xFFFFC857)),
+                            const SizedBox(width: 8),
+                            const Expanded(child: Text('Достижения', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
+                            Text('$earnedAchievementCount/25', style: const TextStyle(color: Colors.white70)),
+                            IconButton(onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close)),
+                          ]),
+                          const Text('Листай вправо, чтобы увидеть все достижения', style: TextStyle(color: Colors.white60)),
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            height: 190,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: 25,
+                              separatorBuilder: (_, __) => const SizedBox(width: 12),
+                              itemBuilder: (_, index) => <Widget>[
                 _ProfileAchievement(
                   icon: Icons.rocket_launch_rounded,
                   title: 'Первый шаг',
@@ -1926,7 +1939,23 @@ class _ProfileTabState extends State<_ProfileTab> {
                   earned: _avatarUrl != null && _bannerUrl != null && _bio.trim().isNotEmpty && _socialLinks.isNotEmpty,
                   color: const Color(0xFFFFC857),
                 ),
-              ],
+                              ][index],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: discYouPurple,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 17),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                ),
+                icon: const Icon(Icons.emoji_events_rounded, color: Color(0xFFFFD166)),
+                label: Text('Достижения  •  $earnedAchievementCount/25', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              ),
             ),
             const SizedBox(height: 8),
             Container(
@@ -1949,23 +1978,23 @@ class _ProfileTabState extends State<_ProfileTab> {
               ]),
             ),
             const SizedBox(height: 18),
-            OutlinedButton.icon(
+            _ProfileActionButton(
               onPressed: _saving ? null : _editProfileSettings,
               icon: const Icon(Icons.tune_rounded),
               label: const Text('Настроить профиль'),
             ),
-            OutlinedButton.icon(
+            _ProfileActionButton(
               onPressed: _saving ? null : _editDisplayName,
               icon: const Icon(Icons.badge_outlined),
               label: const Text('Изменить имя'),
             ),
-            OutlinedButton.icon(
+            _ProfileActionButton(
               onPressed: _saving ? null : _editUsername,
               icon: const Icon(Icons.alternate_email),
               label: const Text('Изменить username'),
             ),
             const SizedBox(height: 8),
-            OutlinedButton.icon(
+            _ProfileActionButton(
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const LegalDocumentsScreen()),
@@ -1974,12 +2003,43 @@ class _ProfileTabState extends State<_ProfileTab> {
               label: const Text('Документы DiscYou'),
             ),
             const SizedBox(height: 8),
-            OutlinedButton.icon(
+            _ProfileActionButton(
               onPressed: _saving ? null : widget.onSignOut,
               icon: const Icon(Icons.logout),
               label: const Text('Выйти из аккаунта'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+
+class _ProfileActionButton extends StatelessWidget {
+  const _ProfileActionButton({required this.onPressed, required this.icon, required this.label});
+  final VoidCallback? onPressed;
+  final Widget icon;
+  final Widget label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: onPressed,
+          icon: icon,
+          label: label,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFD8BFFF),
+            backgroundColor: const Color(0xFF211832),
+            side: const BorderSide(color: Color(0xFF7044A9)),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          ),
         ),
       ),
     );
