@@ -1211,6 +1211,7 @@ class _ProfileTabState extends State<_ProfileTab> {
   }
 
   Future<void> _editProfileSettings() async {
+    final displayNameController = TextEditingController(text: _displayName);
     final bioController = TextEditingController(text: _bio);
     final websiteController = TextEditingController(text: _socialLinks['website'] as String? ?? '');
     final instagramController = TextEditingController(text: _socialLinks['instagram'] as String? ?? '');
@@ -1237,6 +1238,12 @@ class _ProfileTabState extends State<_ProfileTab> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  TextField(
+                    controller: displayNameController,
+                    maxLength: 40,
+                    decoration: const InputDecoration(labelText: 'Отображаемое имя'),
+                  ),
+                  const SizedBox(height: 10),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
@@ -1334,7 +1341,7 @@ class _ProfileTabState extends State<_ProfileTab> {
       ),
     );
     if (confirmed != true || !mounted) {
-      bioController.dispose(); websiteController.dispose(); instagramController.dispose();
+      displayNameController.dispose(); bioController.dispose(); websiteController.dispose(); instagramController.dispose();
       youtubeController.dispose(); tiktokController.dispose();
       return;
     }
@@ -1344,20 +1351,29 @@ class _ProfileTabState extends State<_ProfileTab> {
       if (youtubeController.text.trim().isNotEmpty) 'youtube': youtubeController.text.trim(),
       if (tiktokController.text.trim().isNotEmpty) 'tiktok': tiktokController.text.trim(),
     };
+    final displayName = displayNameController.text.trim();
     final bio = bioController.text.trim();
-    bioController.dispose(); websiteController.dispose(); instagramController.dispose();
+    displayNameController.dispose(); bioController.dispose(); websiteController.dispose(); instagramController.dispose();
     youtubeController.dispose(); tiktokController.dispose();
     setState(() => _saving = true);
     try {
       final user = Supabase.instance.client.auth.currentUser;
       if (user == null) throw Exception('Сессия завершена. Войди снова.');
+      if (displayName.length < 2 || displayName.length > 40) {
+        throw Exception('Отображаемое имя должно содержать от 2 до 40 символов.');
+      }
       await Supabase.instance.client.from('profiles').update({
+        'display_name': displayName,
         'bio': bio,
         'social_links': links,
         'profile_color': selectedColor,
       }).eq('id', user.id);
+      await Supabase.instance.client.auth.updateUser(
+        UserAttributes(data: {'display_name': displayName}),
+      );
       if (!mounted) return;
       setState(() {
+        _displayName = displayName;
         _bio = bio;
         _socialLinks = links;
         _profileColor = selectedColor;
