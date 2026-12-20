@@ -2244,6 +2244,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
   late final Stream<List<Map<String, dynamic>>> _messageStream;
+  final Set<String> _locallyDeletedMessageIds = <String>{};
 
   @override
   void initState() {
@@ -3240,9 +3241,13 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   }
 
   Future<void> _deleteDirectMessage(Map<String, dynamic> message) async {
+    final id = message['id'] as String;
     try {
       await Supabase.instance.client.from('direct_messages')
-          .delete().eq('id', message['id'] as String);
+          .delete().eq('id', id);
+      if (mounted) {
+        setState(() => _locallyDeletedMessageIds.add(id));
+      }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Не удалось удалить сообщение: $error')),
@@ -3286,6 +3291,40 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         ],
       ),
       body: Column(children: [
+        if (pinnedMessage != null)
+          Material(
+            color: discYouSurface,
+            child: InkWell(
+              onTap: () {},
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                decoration: const BoxDecoration(
+                  border: Border(bottom: BorderSide(color: Colors.white12)),
+                ),
+                child: Row(children: [
+                  const Icon(Icons.push_pin_rounded, color: Colors.amber, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('ЗАКРЕПЛЁННОЕ СООБЩЕНИЕ',
+                        style: TextStyle(fontSize: 9, color: Colors.amber, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+                      const SizedBox(height: 2),
+                      Text((pinnedMessage['content'] as String).startsWith('photo:')
+                          ? 'Фотография'
+                          : (pinnedMessage['content'] as String).startsWith('voice:')
+                              ? 'Голосовое сообщение'
+                              : pinnedMessage['content'] as String,
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: Colors.white)),
+                    ],
+                  )),
+                ]),
+              ),
+            ),
+          ),
         Expanded(
           child: StreamBuilder<List<Map<String, dynamic>>>(
             stream: _messageStream,
@@ -3294,7 +3333,16 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 return Center(child: Text('Ошибка загрузки сообщений: ' + snapshot.error.toString()));
               }
               if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-              final messages = [...snapshot.data!]..sort((a, b) => DateTime.parse(b['created_at'] as String).compareTo(DateTime.parse(a['created_at'] as String)));
+              final messages = [...snapshot.data!]
+                ..removeWhere((message) => _locallyDeletedMessageIds.contains(message['id'] as String))
+                ..sort((a, b) => DateTime.parse(b['created_at'] as String).compareTo(DateTime.parse(a['created_at'] as String)));
+              Map<String, dynamic>? pinnedMessage;
+              for (final item in messages) {
+                if (item['pinned_at'] != null) {
+                  pinnedMessage = item;
+                  break;
+                }
+              }
               if (messages.isNotEmpty) {
                 final latest = messages.first;
                 final latestId = latest['id'] as String?;
