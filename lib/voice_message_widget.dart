@@ -74,7 +74,11 @@ class _VoiceMessageContentState extends State<VoiceMessageContent> {
                   onPressed: () async {
                     if (playing) {
                       await _player.pause();
+                    } else if (playerSnapshot.data == PlayerState.paused) {
+                      // Resume the current track from its paused position.
+                      await _player.resume();
                     } else {
+                      // Start from the beginning only for a stopped/completed track.
                       await _player.play(UrlSource(urlSnapshot.data!));
                     }
                   },
