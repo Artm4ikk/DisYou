@@ -460,6 +460,9 @@ class _IncomingCallWatcherState extends State<IncomingCallWatcher> with WidgetsB
         data['participant_token'] as String,
       );
       await room.localParticipant?.setMicrophoneEnabled(true);
+      if (call['call_type'] == 'video') {
+        await room.localParticipant?.setCameraEnabled(true);
+      }
       await _startCallForegroundService(callerName);
       if (!mounted) {
         await room.disconnect();
@@ -3041,6 +3044,59 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   }
 
 
+  Future<void> _startVideoCall() async {
+    if (_calling) return;
+    final db = Supabase.instance.client;
+    final user = db.auth.currentUser;
+    if (user == null) return;
+    setState(() => _calling = true);
+    Room? room;
+    try {
+      final conversation = await db.from('direct_conversations')
+          .select('user_one,user_two').eq('id', widget.conversationId).single();
+      final calleeId = conversation['user_one'] == user.id
+          ? conversation['user_two'] as String
+          : conversation['user_one'] as String;
+      final roomName = 'discyou-' + widget.conversationId + '-' +
+          DateTime.now().microsecondsSinceEpoch.toString();
+      final call = await db.from('call_signals').insert({
+        'conversation_id': widget.conversationId,
+        'caller_id': user.id,
+        'callee_id': calleeId,
+        'room_name': roomName,
+        'call_type': 'video',
+        'status': 'ringing',
+      }).select('id').single();
+      await _sendPushNotification({'type': 'call', 'call_id': call['id']});
+      final response = await db.functions.invoke(
+          'livekit-token', body: {'call_id': call['id']});
+      if (response.status < 200 || response.status >= 300) {
+        throw Exception('Не удалось получить токен видеозвонка.');
+      }
+      final data = response.data as Map<String, dynamic>;
+      room = Room();
+      await room.connect(data['server_url'] as String,
+          data['participant_token'] as String);
+      await room.localParticipant?.setMicrophoneEnabled(true);
+      await room.localParticipant?.setCameraEnabled(true);
+      await _startCallForegroundService(widget.otherName);
+      if (!mounted) { await room.disconnect(); return; }
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => DiscYouCallScreen(
+          room: room!, otherName: widget.otherName,
+          callId: call['id'] as String,
+        ),
+      ));
+    } catch (error) {
+      await room?.disconnect();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось начать видеозвонок: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _calling = false);
+    }
+  }
+
   Future<void> _sendImage() async {
     if (_sendingImage || _sending) return;
     final user = Supabase.instance.client.auth.currentUser;
@@ -3222,7 +3278,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             ],
           )),
         ]),
-        actions: [IconButton(tooltip: 'Аудиозвонок', onPressed: _calling ? null : _startAudioCall, icon: _calling ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.call_rounded))],
+        actions: [
+          IconButton(tooltip: 'Видеозвонок', onPressed: _calling ? null : _startVideoCall, icon: const Icon(Icons.videocam_rounded)),
+          IconButton(tooltip: 'Аудиозвонок', onPressed: _calling ? null : _startAudioCall, icon: _calling ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.call_rounded)),
+        ],
       ),
       body: Column(children: [
         Expanded(
@@ -3556,6 +3615,19 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
     }
   }
 
+  Future<void> _toggleCamera() async {
+    if (_ending) return;
+    final enabled = widget.room.localParticipant?.isCameraEnabled() ?? false;
+    try {
+      await widget.room.localParticipant?.setCameraEnabled(!enabled);
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось переключить камеру: $error')),
+      );
+    }
+  }
+
   Future<void> _toggleMute() async {
     if (_ending) return;
     final next = !_muted;
@@ -3625,7 +3697,7 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
                   children: [
                     const Icon(Icons.lock_rounded, color: Colors.white54, size: 16),
                     const SizedBox(width: 8),
-                    const Text('DiscYou · защищённый аудиозвонок',
+                    const Text('DiscYou · защищённый звонок',
                         style: TextStyle(color: Colors.white60, fontSize: 12)),
                     const Spacer(),
                     const SizedBox(width: 8),
@@ -3696,6 +3768,13 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
                           label: _speakerOn ? 'Динамик' : 'Наушник',
                           active: _speakerOn,
                           onTap: _ending ? null : _toggleSpeaker,
+                        ),
+                        _CallControl(
+                          icon: widget.room.localParticipant?.isCameraEnabled() == true
+                              ? Icons.videocam_rounded : Icons.videocam_off_rounded,
+                          label: 'Камера',
+                          active: widget.room.localParticipant?.isCameraEnabled() == true,
+                          onTap: _ending ? null : _toggleCamera,
                         ),
                        ],
                     ),
