@@ -1073,6 +1073,10 @@ class _ProfileTabState extends State<_ProfileTab> {
   String _displayName = 'Пользователь DiscYou';
   String _statusText = '';
   String? _avatarUrl;
+  String? _bannerUrl;
+  String _bio = '';
+  String _profileColor = '#9B5CFF';
+  Map<String, dynamic> _socialLinks = {};
   bool _saving = false;
 
   @override
@@ -1088,7 +1092,7 @@ class _ProfileTabState extends State<_ProfileTab> {
     try {
       final profile = await Supabase.instance.client
           .from('profiles')
-          .select('username,display_name,status_text,avatar_url')
+          .select('username,display_name,status_text,avatar_url,bio,banner_url,profile_color,social_links')
           .eq('id', user.id)
           .maybeSingle();
       if (!mounted || profile == null) return;
@@ -1102,6 +1106,12 @@ class _ProfileTabState extends State<_ProfileTab> {
         final avatar = profile['avatar_url'];
         if (avatar is String && avatar.isNotEmpty) _avatarUrl = avatar;
         else _avatarUrl = null;
+        final banner = profile['banner_url'];
+        _bannerUrl = banner is String && banner.isNotEmpty ? banner : null;
+        _bio = profile['bio'] as String? ?? '';
+        _profileColor = profile['profile_color'] as String? ?? '#9B5CFF';
+        final links = profile['social_links'];
+        _socialLinks = links is Map ? Map<String, dynamic>.from(links) : {};
         if ((name is! String || name.isEmpty)
             && user.userMetadata?['display_name'] is String) {
           _displayName = user.userMetadata!['display_name'] as String;
@@ -1154,6 +1164,166 @@ class _ProfileTabState extends State<_ProfileTab> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Не удалось обновить аватар: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _changeBanner() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null || _saving) return;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 86,
+        maxWidth: 2400,
+        maxHeight: 1200,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (bytes.length > 5 * 1024 * 1024) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Баннер должен быть меньше 5 МБ.')),
+        );
+        return;
+      }
+      final name = picked.name.toLowerCase();
+      final extension = name.endsWith('.png') ? 'png' : name.endsWith('.webp') ? 'webp' : 'jpg';
+      final mime = extension == 'png' ? 'image/png' : extension == 'webp' ? 'image/webp' : 'image/jpeg';
+      final path = '${user.id}/${DateTime.now().microsecondsSinceEpoch}.$extension';
+      setState(() => _saving = true);
+      await Supabase.instance.client.storage.from('profile-banners').uploadBinary(
+        path, bytes, fileOptions: FileOptions(contentType: mime, upsert: false),
+      );
+      final url = Supabase.instance.client.storage.from('profile-banners').getPublicUrl(path);
+      await Supabase.instance.client.from('profiles').update({'banner_url': url}).eq('id', user.id);
+      if (!mounted) return;
+      setState(() => _bannerUrl = url);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Баннер профиля обновлён.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось обновить баннер: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _editProfileSettings() async {
+    final bioController = TextEditingController(text: _bio);
+    final websiteController = TextEditingController(text: _socialLinks['website'] as String? ?? '');
+    final instagramController = TextEditingController(text: _socialLinks['instagram'] as String? ?? '');
+    final youtubeController = TextEditingController(text: _socialLinks['youtube'] as String? ?? '');
+    final tiktokController = TextEditingController(text: _socialLinks['tiktok'] as String? ?? '');
+    var selectedColor = _profileColor;
+    const colors = <String, Color>{
+      '#9B5CFF': Color(0xFF9B5CFF),
+      '#E45BFF': Color(0xFFE45BFF),
+      '#3B82F6': Color(0xFF3B82F6),
+      '#22C55E': Color(0xFF22C55E),
+      '#F59E0B': Color(0xFFF59E0B),
+      '#EC4899': Color(0xFFEC4899),
+    };
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor: discYouSurface,
+          title: const Text('Настройки профиля'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: bioController,
+                    maxLength: 190,
+                    maxLines: 4,
+                    decoration: const InputDecoration(labelText: 'Обо мне', hintText: 'Расскажи о себе'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(controller: websiteController, keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(labelText: 'Сайт', hintText: 'https://example.com')),
+                  const SizedBox(height: 10),
+                  TextField(controller: instagramController,
+                    decoration: const InputDecoration(labelText: 'Instagram', hintText: '@username или ссылка')),
+                  const SizedBox(height: 10),
+                  TextField(controller: youtubeController,
+                    decoration: const InputDecoration(labelText: 'YouTube', hintText: 'Ссылка на канал')),
+                  const SizedBox(height: 10),
+                  TextField(controller: tiktokController,
+                    decoration: const InputDecoration(labelText: 'TikTok', hintText: '@username или ссылка')),
+                  const SizedBox(height: 16),
+                  const Align(alignment: Alignment.centerLeft, child: Text('Цвет профиля')),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: colors.entries.map((entry) => InkWell(
+                      onTap: () => setDialogState(() => selectedColor = entry.key),
+                      borderRadius: BorderRadius.circular(30),
+                      child: Container(
+                        width: 38, height: 38,
+                        decoration: BoxDecoration(
+                          color: entry.value,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: selectedColor == entry.key ? Colors.white : Colors.transparent,
+                            width: 3,
+                          ),
+                        ),
+                        child: selectedColor == entry.key
+                            ? const Icon(Icons.check, color: Colors.white, size: 20)
+                            : null,
+                      ),
+                    )).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Сохранить')),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      bioController.dispose(); websiteController.dispose(); instagramController.dispose();
+      youtubeController.dispose(); tiktokController.dispose();
+      return;
+    }
+    final links = <String, String>{
+      if (websiteController.text.trim().isNotEmpty) 'website': websiteController.text.trim(),
+      if (instagramController.text.trim().isNotEmpty) 'instagram': instagramController.text.trim(),
+      if (youtubeController.text.trim().isNotEmpty) 'youtube': youtubeController.text.trim(),
+      if (tiktokController.text.trim().isNotEmpty) 'tiktok': tiktokController.text.trim(),
+    };
+    final bio = bioController.text.trim();
+    bioController.dispose(); websiteController.dispose(); instagramController.dispose();
+    youtubeController.dispose(); tiktokController.dispose();
+    setState(() => _saving = true);
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) throw Exception('Сессия завершена. Войди снова.');
+      await Supabase.instance.client.from('profiles').update({
+        'bio': bio,
+        'social_links': links,
+        'profile_color': selectedColor,
+      }).eq('id', user.id);
+      if (!mounted) return;
+      setState(() {
+        _bio = bio;
+        _socialLinks = links;
+        _profileColor = selectedColor;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Настройки профиля сохранены.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось сохранить профиль: $error')),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -1341,6 +1511,38 @@ class _ProfileTabState extends State<_ProfileTab> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            InkWell(
+              onTap: _saving ? null : _changeBanner,
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                height: 118,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: Color(int.parse(_profileColor.replaceFirst('#', '0xFF'))).withOpacity(0.20),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: discYouPurple.withOpacity(0.30)),
+                  image: _bannerUrl == null ? null : DecorationImage(
+                    image: NetworkImage(_bannerUrl!), fit: BoxFit.cover,
+                  ),
+                ),
+                child: _bannerUrl == null
+                    ? const Center(child: Text('Добавить баннер профиля', style: TextStyle(color: Colors.white70)))
+                    : Align(
+                        alignment: Alignment.bottomRight,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(10)),
+                            child: const Padding(
+                              padding: EdgeInsets.all(7),
+                              child: Icon(Icons.edit, size: 18, color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 14),
             Stack(
               alignment: Alignment.bottomRight,
               children: [
@@ -1372,6 +1574,22 @@ class _ProfileTabState extends State<_ProfileTab> {
             const SizedBox(height: 4),
             Text(_username,
               style: const TextStyle(color: Color(0xFFC7A6FF), fontSize: 16)),
+            if (_bio.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(_bio, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, height: 1.4)),
+            ],
+            if (_socialLinks.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                children: _socialLinks.keys.map((key) => Chip(
+                  avatar: const Icon(Icons.link, size: 15),
+                  label: Text(key),
+                  visualDensity: VisualDensity.compact,
+                )).toList(),
+              ),
+            ],
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1393,6 +1611,11 @@ class _ProfileTabState extends State<_ProfileTab> {
               ]),
             ),
             const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: _saving ? null : _editProfileSettings,
+              icon: const Icon(Icons.tune_rounded),
+              label: const Text('Настроить профиль'),
+            ),
             OutlinedButton.icon(
               onPressed: _saving ? null : _editDisplayName,
               icon: const Icon(Icons.badge_outlined),
