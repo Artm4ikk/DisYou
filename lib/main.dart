@@ -3291,40 +3291,6 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         ],
       ),
       body: Column(children: [
-        if (pinnedMessage != null)
-          Material(
-            color: discYouSurface,
-            child: InkWell(
-              onTap: () {},
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                decoration: const BoxDecoration(
-                  border: Border(bottom: BorderSide(color: Colors.white12)),
-                ),
-                child: Row(children: [
-                  const Icon(Icons.push_pin_rounded, color: Colors.amber, size: 18),
-                  const SizedBox(width: 10),
-                  Expanded(child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('ЗАКРЕПЛЁННОЕ СООБЩЕНИЕ',
-                        style: TextStyle(fontSize: 9, color: Colors.amber, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
-                      const SizedBox(height: 2),
-                      Text((pinnedMessage['content'] as String).startsWith('photo:')
-                          ? 'Фотография'
-                          : (pinnedMessage['content'] as String).startsWith('voice:')
-                              ? 'Голосовое сообщение'
-                              : pinnedMessage['content'] as String,
-                        maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, color: Colors.white)),
-                    ],
-                  )),
-                ]),
-              ),
-            ),
-          ),
         Expanded(
           child: StreamBuilder<List<Map<String, dynamic>>>(
             stream: _messageStream,
@@ -3362,7 +3328,39 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               if (messages.isEmpty) {
                 return const Center(child: Text('Начни переписку с первым сообщением.'));
               }
-              return ListView.builder(
+              return Column(children: [
+                if (pinnedMessage != null)
+                  Material(
+                    color: discYouSurface,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                      decoration: const BoxDecoration(
+                        border: Border(bottom: BorderSide(color: Colors.white12)),
+                      ),
+                      child: Row(children: [
+                        const Icon(Icons.push_pin_rounded, color: Colors.amber, size: 18),
+                        const SizedBox(width: 10),
+                        Expanded(child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('ЗАКРЕПЛЁННОЕ СООБЩЕНИЕ',
+                              style: TextStyle(fontSize: 9, color: Colors.amber, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+                            const SizedBox(height: 2),
+                            Text((pinnedMessage['content'] as String).startsWith('photo:')
+                                ? 'Фотография'
+                                : (pinnedMessage['content'] as String).startsWith('voice:')
+                                    ? 'Голосовое сообщение'
+                                    : pinnedMessage['content'] as String,
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, color: Colors.white)),
+                          ],
+                        )),
+                      ]),
+                    ),
+                  ),
+                Expanded(child: ListView.builder(
                 reverse: true,
                 padding: const EdgeInsets.all(16),
                 itemCount: messages.length,
@@ -3448,7 +3446,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     ),
                   );
                 },
-              );
+              )),
+              ]);
             },
           ),
         ),
