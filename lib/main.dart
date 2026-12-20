@@ -1624,9 +1624,12 @@ class _ProfileTabState extends State<_ProfileTab> {
                 height: 118,
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: Color(int.parse(_profileColor.replaceFirst('#', '0xFF'))).withOpacity(0.20),
+                  color: Color(int.parse(_profilePrimaryColor.replaceFirst('#', ''), radix: 16) | 0xFF000000).withOpacity(0.72),
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: discYouPurple.withOpacity(0.30)),
+                  border: Border.all(
+                    color: Color(int.parse(_profileColor.replaceFirst('#', ''), radix: 16) | 0xFF000000).withOpacity(0.65),
+                    width: 2,
+                  ),
                   image: _bannerUrl == null ? null : DecorationImage(
                     image: NetworkImage(_bannerUrl!), fit: BoxFit.cover,
                   ),
