@@ -3322,12 +3322,55 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     child: GestureDetector(
                       onLongPress: () async {
                         final content = message['content'] as String;
-                        if (content.startsWith('photo:') || content.startsWith('voice:')) return;
-                        await Clipboard.setData(ClipboardData(text: content));
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                        final isMedia = content.startsWith('photo:') || content.startsWith('voice:');
+                        final action = await showModalBottomSheet<String>(
+                          context: context,
+                          builder: (sheetContext) => SafeArea(
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              if (!isMedia) ListTile(
+                                leading: const Icon(Icons.copy_rounded),
+                                title: const Text('Копировать'),
+                                onTap: () => Navigator.pop(sheetContext, 'copy'),
+                              ),
+                              if (mine) ListTile(
+                                leading: const Icon(Icons.delete_outline),
+                                title: const Text('Удалить сообщение'),
+                                onTap: () => Navigator.pop(sheetContext, 'delete'),
+                              ),
+                            ]),
+                          ),
+                        );
+                        if (!context.mounted) return;
+                        if (action == 'copy') {
+                          await Clipboard.setData(ClipboardData(text: content));
+                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('Сообщение скопировано')),
                           );
+                        } else if (action == 'delete') {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text('Удалить сообщение?'),
+                              content: const Text('Сообщение будет удалено из переписки.'),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+                                FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Удалить')),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true || !context.mounted) return;
+                          try {
+                            final deleted = await Supabase.instance.client.from('direct_messages')
+                                .delete().eq('id', message['id']).eq('sender_id', Supabase.instance.client.auth.currentUser!.id)
+                                .select('id');
+                            if (context.mounted && deleted.isEmpty) ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Не удалось удалить сообщение.')),
+                            );
+                          } catch (_) {
+                            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Ошибка удаления сообщения.')),
+                            );
+                          }
                         }
                       },
                       child: Container(
