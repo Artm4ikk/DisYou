@@ -1703,6 +1703,65 @@ class _ProfileTabState extends State<_ProfileTab> {
                 )).toList(),
               ),
             ],
+            const SizedBox(height: 18),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Row(
+                children: [
+                  const Icon(Icons.emoji_events_rounded, color: Color(0xFFFFC857), size: 22),
+                  const SizedBox(width: 8),
+                  const Text('Достижения и значки',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  const Spacer(),
+                  Text(
+                    '${1 + (_avatarUrl != null ? 1 : 0) + (_bio.isNotEmpty ? 1 : 0) + (_bannerUrl != null ? 1 : 0) + (_socialLinks.isNotEmpty ? 1 : 0)}/5',
+                    style: const TextStyle(color: Colors.white54, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                _ProfileAchievement(
+                  icon: Icons.rocket_launch_rounded,
+                  title: 'Первый шаг',
+                  description: 'Создан аккаунт DiscYou',
+                  earned: true,
+                  color: const Color(0xFFFFC857),
+                ),
+                _ProfileAchievement(
+                  icon: Icons.account_circle_rounded,
+                  title: 'Лицо профиля',
+                  description: 'Добавлен аватар',
+                  earned: _avatarUrl != null,
+                  color: const Color(0xFF9B5CFF),
+                ),
+                _ProfileAchievement(
+                  icon: Icons.edit_note_rounded,
+                  title: 'Открытая книга',
+                  description: 'Заполнено «Обо мне»',
+                  earned: _bio.trim().isNotEmpty,
+                  color: const Color(0xFF3B82F6),
+                ),
+                _ProfileAchievement(
+                  icon: Icons.wallpaper_rounded,
+                  title: 'Своя атмосфера',
+                  description: 'Установлен баннер',
+                  earned: _bannerUrl != null,
+                  color: const Color(0xFFE45BFF),
+                ),
+                _ProfileAchievement(
+                  icon: Icons.public_rounded,
+                  title: 'На связи',
+                  description: 'Добавлена соцсеть или сайт',
+                  earned: _socialLinks.isNotEmpty,
+                  color: const Color(0xFF22C55E),
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1756,6 +1815,75 @@ class _ProfileTabState extends State<_ProfileTab> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+class _ProfileAchievement extends StatelessWidget {
+  const _ProfileAchievement({
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.earned,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final bool earned;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 148,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: earned ? color.withOpacity(0.13) : discYouSurface.withOpacity(0.72),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: earned ? color.withOpacity(0.75) : Colors.white12,
+          width: earned ? 1.4 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 25, color: earned ? color : Colors.white30),
+              const Spacer(),
+              Icon(
+                earned ? Icons.check_circle_rounded : Icons.lock_rounded,
+                size: 16,
+                color: earned ? color : Colors.white30,
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Text(title, style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: earned ? Colors.white : Colors.white54,
+          )),
+          const SizedBox(height: 4),
+          Text(description, style: const TextStyle(
+            fontSize: 11,
+            color: Colors.white54,
+            height: 1.25,
+          )),
+          const SizedBox(height: 6),
+          Text(
+            earned ? 'Получено' : 'Не получено',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: earned ? color : Colors.white30,
+            ),
+          ),
+        ],
       ),
     );
   }
