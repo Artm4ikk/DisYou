@@ -2663,6 +2663,40 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
     }
   }
 
+  Future<void> _cancelFriendRequest(String requestId) async {
+    if (_userId == null || _sendingRequests.contains(requestId)) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Отменить заявку?'),
+        content: const Text('Отправленная заявка будет отменена.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Назад')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Отменить заявку')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _sendingRequests.add(requestId));
+    try {
+      final rows = await Supabase.instance.client.from('friend_requests')
+          .update({'status': 'cancelled'})
+          .eq('id', requestId).eq('sender_id', _userId!)
+          .eq('status', 'pending').select('id');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(rows.isEmpty ? 'Заявка уже изменилась. Обнови список.' : 'Заявка отменена.'),
+      ));
+      await _loadAll();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось отменить заявку. Попробуй ещё раз.')),
+      );
+    } finally {
+      if (mounted) setState(() => _sendingRequests.remove(requestId));
+    }
+  }
+
   Future<void> _respondToRequest(String requestId, bool accept) async {
     try {
       await Supabase.instance.client.from('friend_requests')
@@ -2822,7 +2856,11 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                   const Text('ОТПРАВЛЕННЫЕ ЗАЯВКИ', style: TextStyle(color: Colors.white54, fontWeight: FontWeight.bold)),
                   ..._outgoing.map((request) => _personTile(
                     request['person'] as Map<String, dynamic>,
-                    trailing: const Text('Ожидание', style: TextStyle(color: Colors.white54)),
+                    trailing: IconButton(
+                      tooltip: 'Отменить заявку',
+                      onPressed: _sendingRequests.contains(request['id']) ? null : () => _cancelFriendRequest(request['id'] as String),
+                      icon: const Icon(Icons.cancel_outlined, color: Colors.white54),
+                    ),
                   )),
                 ],
                 const SizedBox(height: 22),
