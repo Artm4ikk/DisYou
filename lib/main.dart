@@ -3520,6 +3520,7 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
   @override
   void initState() {
     super.initState();
+    widget.room.addListener(_onRoomChanged);
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _ending) return;
       final connected = widget.room.remoteParticipants.isNotEmpty;
@@ -3536,6 +3537,10 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
       }
       _refreshCallState();
     });
+  }
+
+  void _onRoomChanged() {
+    if (mounted) setState(() {});
   }
 
   String get _formattedDuration {
@@ -3667,6 +3672,7 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
   @override
   void dispose() {
     _disposed = true;
+    widget.room.removeListener(_onRoomChanged);
     _ticker?.cancel();
     widget.room.disconnect();
     _stopCallForegroundService();
@@ -3678,6 +3684,13 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
     final initials = widget.otherName.trim().isEmpty
         ? '?'
         : widget.otherName.trim()[0].toUpperCase();
+    final remoteParticipants = widget.room.remoteParticipants.values;
+    final remoteVideoPublications = remoteParticipants
+        .expand((participant) => participant.videoTrackPublications)
+        .where((publication) => publication.subscribed && publication.track != null && !publication.isScreenShare)
+        .toList();
+    final localVideoPublications = widget.room.localParticipant?.videoTrackPublications
+        .where((publication) => publication.track != null).toList() ?? [];
     return Scaffold(
       backgroundColor: discYouBackground,
       body: Container(
@@ -3705,25 +3718,59 @@ class _DiscYouCallScreenState extends State<DiscYouCallScreen> {
                 ),
               ),
               const Spacer(),
-              Container(
-                width: 142,
-                height: 142,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    colors: [discYouPurple, discYouPink],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+              if (remoteVideoPublications.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  height: 300,
+                  margin: const EdgeInsets.symmetric(horizontal: 18),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: discYouSurface,
+                    borderRadius: BorderRadius.circular(22),
                   ),
-                  boxShadow: [
-                    BoxShadow(color: discYouPurple.withOpacity(0.28), blurRadius: 42, spreadRadius: 8),
-                  ],
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: VideoTrackRenderer(
+                          remoteVideoPublications.first.track as VideoTrack,
+                          fit: VideoViewFit.cover,
+                        ),
+                      ),
+                      if (localVideoPublications.isNotEmpty)
+                        Positioned(
+                          right: 10, bottom: 10,
+                          width: 94, height: 132,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: VideoTrackRenderer(
+                              localVideoPublications.first.track as VideoTrack,
+                              fit: VideoViewFit.cover,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                )
+              else
+                Container(
+                  width: 142,
+                  height: 142,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      colors: [discYouPurple, discYouPink],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    boxShadow: [
+                      BoxShadow(color: discYouPurple.withOpacity(0.28), blurRadius: 42, spreadRadius: 8),
+                    ],
+                  ),
+                  child: Center(
+                    child: Text(initials,
+                        style: const TextStyle(fontSize: 58, fontWeight: FontWeight.w800, color: Colors.white)),
+                  ),
                 ),
-                child: Center(
-                  child: Text(initials,
-                      style: const TextStyle(fontSize: 58, fontWeight: FontWeight.w800, color: Colors.white)),
-                ),
-              ),
               const SizedBox(height: 30),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
