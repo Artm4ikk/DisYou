@@ -51,16 +51,6 @@ void main() {
     expect(isValidDiscYouPhone('+49 151 12345678'), isFalse);
   });
 
-  test('phone validation accepts international E.164 numbers', () {
-    expect(isValidDiscYouPhone('+4915112345678'), isTrue);
-    expect(isValidDiscYouPhone('+79991234567'), isTrue);
-    expect(isValidDiscYouPhone('+12345678'), isTrue);
-    expect(isValidDiscYouPhone('4915112345678'), isFalse);
-    expect(isValidDiscYouPhone('+0123456789'), isFalse);
-    expect(isValidDiscYouPhone('+1234567'), isFalse);
-    expect(isValidDiscYouPhone('+1234567890123456'), isFalse);
-    expect(isValidDiscYouPhone('+49 151 12345678'), isFalse);
-  });
 
   test('username validation accepts only 3-24 lowercase letters, digits and underscores', () {
     expect(isValidDiscYouUsername('disc_you_24'), isTrue);
