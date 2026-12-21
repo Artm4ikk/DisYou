@@ -30,7 +30,10 @@ jobs:
       - name: Generate launcher icons
         run: dart run flutter_launcher_icons
       - name: Build APK
-        run: flutter build apk --debug
+        run: >-
+          flutter build apk --debug
+          --dart-define=SUPABASE_URL=https://upeyieiseuzmzpghhlmr.supabase.co
+          --dart-define=SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVwZXlpZWlzZXV6bXpwZ2hobG1yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNDUxMTQsImV4cCI6MjExMjkyMTExNH0.w6F4g-UAQXa_hs5PLeayKDogd4y_SEq7KwiqvFfyByI
       - uses: actions/upload-artifact@v4
         with:
           name: DiscYou-Android-APK
