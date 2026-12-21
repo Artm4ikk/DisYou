@@ -3612,17 +3612,31 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
                   const SizedBox(height: 10),
                   const Text('РЕЗУЛЬТАТЫ ПОИСКА', style: TextStyle(color: Color(0xFFC7A6FF), fontWeight: FontWeight.bold)),
                   ..._searchResults.map((person) {
-                    final alreadyFriend = _friends.any((friend) => friend['id'] == person['id']);
-                    final pending = _outgoing.any((request) => request['receiver_id'] == person['id']);
-                    return _personTile(person, trailing: alreadyFriend
-                        ? const Icon(Icons.check_circle, color: Colors.green)
-                        : pending
-                            ? const Text('Отправлено', style: TextStyle(color: Colors.white54))
-                            : IconButton(
-                                tooltip: 'Добавить в друзья',
-                                onPressed: () => _sendFriendRequest(person['id'] as String),
-                                icon: const Icon(Icons.person_add_alt_1, color: discYouPurple),
-                              ));
+                    final personId = person['id'] as String;
+                    final alreadyFriend = _friends.any((friend) => friend['id'] == personId);
+                    final outgoingPending = _outgoing.any((request) => request['receiver_id'] == personId);
+                    final incomingRequest = _incoming.cast<Map<String, dynamic>?>().firstWhere(
+                      (request) => request?['sender_id'] == personId,
+                      orElse: () => null,
+                    );
+                    return _personTile(
+                      person,
+                      onTap: alreadyFriend ? () => _openChat(person) : null,
+                      trailing: alreadyFriend
+                          ? const Icon(Icons.check_circle, color: Colors.green)
+                          : incomingRequest != null
+                              ? TextButton(
+                                  onPressed: () => _respondToRequest(incomingRequest['id'] as String, true),
+                                  child: const Text('Принять'),
+                                )
+                              : outgoingPending
+                                  ? const Text('Отправлено', style: TextStyle(color: Colors.white54))
+                                  : IconButton(
+                                      tooltip: 'Добавить в друзья',
+                                      onPressed: () => _sendFriendRequest(personId),
+                                      icon: const Icon(Icons.person_add_alt_1, color: discYouPurple),
+                                    ),
+                    );
                   }),
                 ],
                 if (_incoming.isNotEmpty) ...[
