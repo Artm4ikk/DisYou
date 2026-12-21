@@ -5204,6 +5204,7 @@ class HostPanelSectionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (title == 'Объявления') return const HostAnnouncementDraftPage();
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: ListView(
@@ -5237,6 +5238,68 @@ class HostPanelSectionPage extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+
+class HostAnnouncementDraftPage extends StatefulWidget {
+  const HostAnnouncementDraftPage({super.key});
+
+  @override
+  State<HostAnnouncementDraftPage> createState() => _HostAnnouncementDraftPageState();
+}
+
+class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
+  final _title = TextEditingController();
+  final _body = TextEditingController();
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _body.dispose();
+    super.dispose();
+  }
+
+  void _preview() {
+    final title = _title.text.trim();
+    final body = _body.text.trim();
+    if (title.isEmpty || body.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Заполни заголовок и текст объявления')),
+      );
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Text(body)),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Закрыть')),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Объявления')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('Черновик объявления', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          const Text('Предпросмотр доступен. Публикация на сервере пока не подключена.', style: TextStyle(color: Colors.white70)),
+          const SizedBox(height: 20),
+          TextField(controller: _title, decoration: const InputDecoration(labelText: 'Заголовок')),
+          const SizedBox(height: 12),
+          TextField(controller: _body, minLines: 5, maxLines: 12, decoration: const InputDecoration(labelText: 'Текст объявления')),
+          const SizedBox(height: 16),
+          FilledButton.icon(onPressed: _preview, icon: const Icon(Icons.visibility_rounded), label: const Text('Предпросмотр')),
         ],
       ),
     );
