@@ -5255,8 +5255,19 @@ class HostAnnouncementDraftPage extends StatefulWidget {
 }
 
 class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
-  final _title = TextEditingController();
-  final _body = TextEditingController();
+  // Draft stays in memory while the app is running; it is not published.
+  static String _savedTitle = '';
+  static String _savedBody = '';
+  final _title = TextEditingController(text: _savedTitle);
+  final _body = TextEditingController(text: _savedBody);
+
+  void _saveDraft() {
+    _savedTitle = _title.text;
+    _savedBody = _body.text;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Черновик сохранён до закрытия приложения')),
+    );
+  }
 
   @override
   void dispose() {
@@ -5302,6 +5313,8 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
           TextField(controller: _body, minLines: 5, maxLines: 12, decoration: const InputDecoration(labelText: 'Текст объявления')),
           const SizedBox(height: 16),
           FilledButton.icon(onPressed: _preview, icon: const Icon(Icons.visibility_rounded), label: const Text('Предпросмотр')),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: _saveDraft, icon: const Icon(Icons.save_outlined), label: const Text('Сохранить черновик')),
         ],
       ),
     );
