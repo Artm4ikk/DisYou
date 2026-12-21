@@ -1994,7 +1994,7 @@ class _ProfileTabState extends State<_ProfileTab> {
                   MaterialPageRoute(builder: (_) => const HostPanelPreview()),
                 ),
                 icon: const Icon(Icons.admin_panel_settings_rounded),
-                label: const Text('Панель HOST — прототип'),
+                label: const Text('Панель HOST'),
               ),
             const SizedBox(height: 8),
             _ProfileActionButton(
