@@ -3039,7 +3039,9 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
         'author_id': user.id,
         'content': text,
       });
-      _messageController.clear();
+      if (mounted && _messageController.text.trim() == text) {
+        _messageController.clear();
+      }
     } catch (error) {
       debugPrint('Message send failed: $error');
       if (mounted) {
@@ -4067,7 +4069,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         'sender_id': user.id,
         'content': content,
       }).select('id').single();
-      _messageController.clear();
+      if (mounted && _messageController.text.trim() == content) {
+        _messageController.clear();
+      }
       await _sendPushNotification({'type': 'message', 'message_id': inserted['id']});
     } catch (error) {
       if (mounted) {
