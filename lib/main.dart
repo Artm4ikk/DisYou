@@ -2467,7 +2467,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     if (rows.isEmpty) return rows;
     final userIds = rows.map((row) => row['user_id'] as String).toList();
     final profiles = await supabase.from('profiles')
-      .select('id,username,display_name,avatar_url,status_text')
+      .select('id,username,display_name,avatar_url,status_text,is_verified')
       .inFilter('id', userIds);
     final byId = <String, Map<String, dynamic>>{
       for (final profile in profiles) profile['id'] as String: profile,
@@ -2990,7 +2990,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                               child: avatarUrl == null || avatarUrl.isEmpty
                                 ? const Icon(Icons.person_outline, size: 18) : null,
                             ),
-                            title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            title: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))), if (profile['is_verified'] == true) ...[const SizedBox(width: 5), const Icon(Icons.verified_rounded, color: Color(0xFF55A8FF), size: 16)]]),
                             subtitle: Text(username == null ? roleLabel : '@$username · $roleLabel',
                               style: const TextStyle(fontSize: 11, color: Colors.white54)),
                             trailing: canRemove ? IconButton(
@@ -3315,7 +3315,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
       List<Map<String, dynamic>> friends = [];
       if (friendIds.isNotEmpty) {
         final rows = await db.from('profiles')
-            .select('id,username,display_name')
+            .select('id,username,display_name,is_verified')
             .inFilter('id', friendIds);
         friends = rows.map<Map<String, dynamic>>((row) => row).toList();
       }
@@ -3348,7 +3348,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
       List<Map<String, dynamic>> otherProfiles = [];
       if (uniqueOtherIds.isNotEmpty) {
         final rows = await db.from('profiles')
-            .select('id,username,display_name')
+            .select('id,username,display_name,is_verified')
             .inFilter('id', uniqueOtherIds);
         otherProfiles = rows.map<Map<String, dynamic>>((row) => row).toList();
       }
@@ -3366,7 +3366,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
       final requestProfiles = <String, Map<String, dynamic>>{};
       if (requestIds.isNotEmpty) {
         final rows = await db.from('profiles')
-            .select('id,username,display_name')
+            .select('id,username,display_name,is_verified')
             .inFilter('id', requestIds);
         for (final row in rows) {
           requestProfiles[row['id'] as String] = row;
@@ -3413,7 +3413,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
     });
     try {
       final rows = await Supabase.instance.client.from('profiles')
-          .select('id,username,display_name')
+          .select('id,username,display_name,is_verified')
           .ilike('username', '%' + query + '%')
           .neq('id', _userId ?? '')
           .limit(25);
@@ -3603,7 +3603,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
         backgroundColor: const Color(0xFF39205F),
         child: Text(username.isNotEmpty ? username[0].toUpperCase() : '?'),
       ),
-      title: Text(name?.isNotEmpty == true ? name! : '@' + username),
+      title: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(name?.isNotEmpty == true ? name! : '@' + username, overflow: TextOverflow.ellipsis)), if (person['is_verified'] == true) ...[const SizedBox(width: 5), const Icon(Icons.verified_rounded, color: Color(0xFF55A8FF), size: 16)]]),
       subtitle: showPresence && userId != null
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
