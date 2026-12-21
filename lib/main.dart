@@ -5205,6 +5205,7 @@ class HostPanelSectionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (title == 'Объявления') return const HostAnnouncementDraftPage();
+    if (title == 'Статистика') return const HostStatisticsPage();
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: ListView(
@@ -5301,6 +5302,53 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
           const SizedBox(height: 16),
           FilledButton.icon(onPressed: _preview, icon: const Icon(Icons.visibility_rounded), label: const Text('Предпросмотр')),
         ],
+      ),
+    );
+  }
+}
+
+
+/// Counts only records visible to the current account through Supabase.
+class HostStatisticsPage extends StatefulWidget {
+  const HostStatisticsPage({super.key});
+  @override
+  State<HostStatisticsPage> createState() => _HostStatisticsPageState();
+}
+
+class _HostStatisticsPageState extends State<HostStatisticsPage> {
+  late Future<List<int>> _counts;
+  Future<List<int>> _load() async {
+    final db = Supabase.instance.client;
+    final results = await Future.wait([
+      db.from('profiles').select('id'),
+      db.from('communities').select('id'),
+      db.from('channels').select('id'),
+      db.from('messages').select('id'),
+    ]);
+    return results.map((rows) => rows.length).toList();
+  }
+  @override
+  void initState() { super.initState(); _counts = _load(); }
+  void _refresh() { setState(() { _counts = _load(); }); }
+  @override
+  Widget build(BuildContext context) {
+    const labels = ['Профили', 'Сообщества', 'Каналы', 'Сообщения в каналах'];
+    return Scaffold(
+      appBar: AppBar(title: const Text('Статистика'), actions: [
+        IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: 'Обновить'),
+      ]),
+      body: FutureBuilder<List<int>>(
+        future: _counts,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          if (snapshot.hasError) return Center(child: TextButton(onPressed: _refresh, child: const Text('Ошибка загрузки. Повторить')));
+          final counts = snapshot.data!;
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            const Text('Данные, доступные текущему аккаунту. Это не общая статистика сервиса.', style: TextStyle(color: Colors.white70)),
+            for (var i = 0; i < labels.length; i++)
+              Card(color: discYouSurface, child: ListTile(title: Text(labels[i]), trailing: Text('${counts[i]}'))),
+          ]);
+        },
       ),
     );
   }
