@@ -5409,7 +5409,7 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
                   color: discYouSurface,
                   child: Padding(
                     padding: EdgeInsets.all(18),
-                    child: Text(allItems.isEmpty ? 'Заявок пока нет.' : 'По этому запросу ничего не найдено.'),
+                    child: Text('Заявок пока нет.'),
                   ),
                 );
               }
