@@ -4067,8 +4067,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         'sender_id': user.id,
         'content': content,
       }).select('id').single();
-      await _sendPushNotification({'type': 'message', 'message_id': inserted['id']});
       _messageController.clear();
+      await _sendPushNotification({'type': 'message', 'message_id': inserted['id']});
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
