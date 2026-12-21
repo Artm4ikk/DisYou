@@ -5261,6 +5261,7 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
   final _title = TextEditingController();
   final _body = TextEditingController();
   Timer? _autosaveTimer;
+  Future<void> _writeQueue = Future<void>.value();
   bool _loading = true;
   bool _saving = false;
   String _draftStatus = 'Изменения сохраняются автоматически';
@@ -5274,6 +5275,7 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
   Future<void> _loadDraft() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
       _title.text = prefs.getString(_titleKey) ?? '';
       _body.text = prefs.getString(_bodyKey) ?? '';
     } catch (error) {
@@ -5293,14 +5295,21 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
 
   Future<void> _persistDraft({required bool showMessage}) async {
     if (!mounted) return;
+    final title = _title.text;
+    final body = _body.text;
     setState(() {
       _saving = true;
       _draftStatus = 'Сохранение…';
     });
-    try {
+    final operation = _writeQueue.then((_) async {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_titleKey, _title.text);
-      await prefs.setString(_bodyKey, _body.text);
+      await prefs.setString(_titleKey, title);
+      await prefs.setString(_bodyKey, body);
+    });
+    // Keep the queue usable even if one write fails; report the original error below.
+    _writeQueue = operation.catchError((Object _) {});
+    try {
+      await operation;
       if (!mounted) return;
       setState(() => _draftStatus = 'Сохранено на этом устройстве');
       if (showMessage) {
@@ -5340,16 +5349,29 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
     );
     if (confirmed != true) return;
     _autosaveTimer?.cancel();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_titleKey);
-    await prefs.remove(_bodyKey);
-    _title.clear();
-    _body.clear();
-    if (mounted) {
-      setState(() => _draftStatus = 'Черновик удалён');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Черновик удалён')),
-      );
+    try {
+      // Wait for earlier autosaves so they cannot recreate a draft after deletion.
+      await _writeQueue;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_titleKey);
+      await prefs.remove(_bodyKey);
+      _title.clear();
+      _body.clear();
+      if (mounted) {
+        setState(() {
+          _draftStatus = 'Черновик удалён';
+          _saving = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Черновик удалён')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось удалить черновик: $error')),
+        );
+      }
     }
   }
 
