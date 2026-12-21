@@ -18,6 +18,10 @@ void main() {
       isDiscYouUserOnline(now.subtract(const Duration(minutes: 5)), now: now),
       isFalse,
     );
+    expect(
+      isDiscYouUserOnline(now.add(const Duration(seconds: 30)), now: now),
+      isFalse,
+    );
   });
 
   test('email validation accepts a basic email address', () {
