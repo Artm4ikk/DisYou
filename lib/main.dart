@@ -3362,9 +3362,11 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
 
   Future<void> _searchUsers() async {
     final query = _searchController.text.trim().replaceFirst('@', '').toLowerCase();
-    if (query.length < 3) {
+    if (!isValidDiscYouUsername(query)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Введи минимум 3 символа username.')),
+        const SnackBar(
+          content: Text('Введи от 3 до 24 символов: латинские буквы, цифры или _.'),
+        ),
       );
       return;
     }
