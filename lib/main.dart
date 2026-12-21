@@ -5300,6 +5300,32 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
     }
   }
 
+  Future<void> _clearDraft() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить черновик?'),
+        content: const Text('Заголовок и текст будут удалены с этого устройства.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Удалить')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_titleKey);
+    await prefs.remove(_bodyKey);
+    _title.clear();
+    _body.clear();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Черновик удалён')),
+      );
+      setState(() {});
+    }
+  }
+
   void _preview() {
     final title = _title.text.trim();
     final body = _body.text.trim();
@@ -5351,6 +5377,12 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
                   onPressed: _saving ? null : _saveDraft,
                   icon: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save_outlined),
                   label: Text(_saving ? 'Сохранение…' : 'Сохранить черновик'),
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: _saving ? null : _clearDraft,
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  label: const Text('Удалить черновик'),
                 ),
               ],
             ),
