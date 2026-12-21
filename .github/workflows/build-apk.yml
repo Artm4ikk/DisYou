@@ -1,5 +1,9 @@
 name: Build and validate DiscYou
 
+concurrency:
+  group: discyou-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
     inputs:
