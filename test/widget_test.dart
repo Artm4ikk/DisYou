@@ -27,18 +27,9 @@ void main() {
     expect(isValidDiscYouEmail('missing-at.example.com'), isFalse);
     expect(isValidDiscYouEmail('user@localhost'), isFalse);
     expect(isValidDiscYouEmail('user@@example.com'), isFalse);
+    expect(isValidDiscYouEmail('user@.example.com'), isFalse);
+    expect(isValidDiscYouEmail('user@example.com.'), isFalse);
     expect(isValidDiscYouEmail('user name@example.com'), isFalse);
-  });
-
-  test('email validation accepts basic addresses and rejects malformed input', () {
-    expect(isValidDiscYouEmail('person@example.com'), isTrue);
-    expect(isValidDiscYouEmail(' person+tag@example.co.uk '), isTrue);
-    expect(isValidDiscYouEmail(''), isFalse);
-    expect(isValidDiscYouEmail('missing-at.example.com'), isFalse);
-    expect(isValidDiscYouEmail('person@localhost'), isFalse);
-    expect(isValidDiscYouEmail('person@@example.com'), isFalse);
-    expect(isValidDiscYouEmail('person @example.com'), isFalse);
-    expect(isValidDiscYouEmail('@example.com'), isFalse);
   });
 
   test('username validation accepts only 3-24 lowercase letters, digits and underscores', () {
@@ -48,6 +39,7 @@ void main() {
     expect(isValidDiscYouUsername('UPPER'), isFalse);
     expect(isValidDiscYouUsername('bad-name'), isFalse);
     expect(isValidDiscYouUsername('name with spaces'), isFalse);
+    expect(isValidDiscYouUsername('a' * 24), isTrue);
     expect(isValidDiscYouUsername('a' * 25), isFalse);
   });
 
@@ -57,6 +49,7 @@ void main() {
     expect(isValidDiscYouMessage('   '), isFalse);
     expect(isValidDiscYouMessage('a' * 4000), isTrue);
     expect(isValidDiscYouMessage('a' * 4001), isFalse);
+    expect(isValidDiscYouMessage('  ' + 'a' * 4000 + '  '), isTrue);
   });
 
 
