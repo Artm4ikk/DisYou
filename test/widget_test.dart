@@ -56,6 +56,13 @@ void main() {
   });
 
 
+  test('username normalization removes only a leading @ and trims input', () {
+    expect(normalizeDiscYouUsername('  @DiscYou_1  '), 'discyou_1');
+    expect(normalizeDiscYouUsername('DiscYou_1'), 'discyou_1');
+    expect(normalizeDiscYouUsername('ab@cd'), 'ab@cd');
+    expect(normalizeDiscYouUsername('@@name'), '@name');
+  });
+
   test('username validation accepts only 3-24 lowercase letters, digits and underscores', () {
     expect(isValidDiscYouUsername('disc_you_24'), isTrue);
     expect(isValidDiscYouUsername('abc'), isTrue);
