@@ -1104,6 +1104,7 @@ class _ProfileTabState extends State<_ProfileTab> {
   String _profileColor = '#9B5CFF';
   Map<String, dynamic> _socialLinks = {};
   bool _saving = false;
+  bool _isVerified = false;
 
   @override
   void initState() {
@@ -1122,6 +1123,19 @@ class _ProfileTabState extends State<_ProfileTab> {
           .eq('id', user.id)
           .maybeSingle();
       if (!mounted || profile == null) return;
+      // Verification is optional until the profile column is deployed.
+      try {
+        final verification = await Supabase.instance.client
+            .from('profiles')
+            .select('is_verified')
+            .eq('id', user.id)
+            .maybeSingle();
+        _isVerified = verification?['is_verified'] == true;
+      } catch (error) {
+        debugPrint('Verification badge is not available yet: $error');
+        _isVerified = false;
+      }
+      if (!mounted) return;
       setState(() {
         final username = profile['username'];
         final name = profile['display_name'];
@@ -1728,8 +1742,23 @@ class _ProfileTabState extends State<_ProfileTab> {
             const Text('Твой профиль',
               style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            Text(_displayName,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(_displayName,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                ),
+                if (_isVerified) ...[
+                  const SizedBox(width: 6),
+                  const Tooltip(
+                    message: 'Подтверждённый аккаунт DiscYou',
+                    child: Icon(Icons.verified_rounded, color: Color(0xFF55A8FF), size: 20),
+                  ),
+                ],
+              ],
+            ),
             const SizedBox(height: 4),
             Text(_username,
               style: const TextStyle(color: Color(0xFFC7A6FF), fontSize: 16)),
