@@ -3717,8 +3717,8 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
 
 bool isDiscYouUserOnline(DateTime? lastSeen, {DateTime? now}) {
   if (lastSeen == null) return false;
-  return (now ?? DateTime.now().toUtc()).difference(lastSeen.toUtc()) <
-      const Duration(minutes: 2);
+  final age = (now ?? DateTime.now().toUtc()).difference(lastSeen.toUtc());
+  return age >= Duration.zero && age < const Duration(minutes: 2);
 }
 
 class _PresenceStatus extends StatefulWidget {
