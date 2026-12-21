@@ -5075,42 +5075,125 @@ class _SimpleTab extends StatelessWidget {
 class HostPanelPreview extends StatelessWidget {
   const HostPanelPreview({super.key});
 
+  static const sections = <(IconData, String, String, String)>[
+    (Icons.verified_rounded, 'Верификация', 'Выдача и снятие галочек',
+      'Здесь будет список пользователей и статусы подтверждения аккаунтов.'),
+    (Icons.manage_accounts_rounded, 'Администраторы', 'Управление ролями',
+      'Здесь будет список команды DiscYou и назначенные роли HOST, ADMIN и MOD.'),
+    (Icons.groups_rounded, 'Сообщества', 'Управление сообществами',
+      'Здесь будет обзор сообществ, владельцев и обращений на модерацию.'),
+    (Icons.campaign_rounded, 'Объявления', 'Официальные новости',
+      'Здесь можно будет подготовить и опубликовать официальное объявление DiscYou.'),
+    (Icons.bar_chart_rounded, 'Статистика', 'Данные приложения',
+      'Здесь будут отображаться пользователи, сообщества и активность приложения.'),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    const sections = <(IconData, String, String)>[
-      (Icons.verified_rounded, 'Верификация', 'Выдача и снятие галочек'),
-      (Icons.manage_accounts_rounded, 'Администраторы', 'Управление ролями'),
-      (Icons.groups_rounded, 'Сообщества', 'Управление сообществами'),
-      (Icons.campaign_rounded, 'Объявления', 'Официальные новости'),
-      (Icons.bar_chart_rounded, 'Статистика', 'Данные приложения'),
-    ];
     return Scaffold(
       appBar: AppBar(title: const Text('Панель HOST')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('Прототип интерфейса. Административные действия пока недоступны.',
-            style: TextStyle(color: Colors.white60)),
-          const SizedBox(height: 16),
+          Card(
+            color: discYouSurface,
+            child: const Padding(
+              padding: EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.shield_rounded, color: discYouPurple, size: 28),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Центр управления DiscYou',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        SizedBox(height: 6),
+                        Text('Разделы панели подготовлены. Подключение серверных действий ещё не выполнено.',
+                          style: TextStyle(color: Colors.white70)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           for (final section in sections)
             Card(
               color: discYouSurface,
               child: ListTile(
-                leading: Icon(section.$1, color: discYouPurple),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                leading: Icon(section.$1, color: discYouPurple, size: 28),
                 title: Text(section.$2),
                 subtitle: Text(section.$3),
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    title: Text(section.$2),
-                    content: const Text('Функция пока не подключена.'),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Закрыть')),
-                    ],
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => HostPanelSectionPage(
+                      icon: section.$1,
+                      title: section.$2,
+                      description: section.$4,
+                    ),
                   ),
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class HostPanelSectionPage extends StatelessWidget {
+  const HostPanelSectionPage({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.description,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Icon(icon, size: 52, color: discYouPurple),
+          const SizedBox(height: 16),
+          Text(title, style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 8),
+          Text(description, style: const TextStyle(color: Colors.white70)),
+          const SizedBox(height: 20),
+          Card(
+            color: discYouSurface,
+            child: const Padding(
+              padding: EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.hourglass_top_rounded, color: Colors.orangeAccent),
+                      SizedBox(width: 8),
+                      Text('Ожидает подключения сервера',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  SizedBox(height: 10),
+                  Text('Этот экран уже добавлен в приложение, но пока не изменяет данные аккаунтов и не выдаёт права. Это будет подключено отдельно на серверной стороне.',
+                    style: TextStyle(color: Colors.white70)),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
