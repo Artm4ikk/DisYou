@@ -1594,7 +1594,7 @@ class _ProfileTabState extends State<_ProfileTab> {
       controller.dispose();
       return;
     }
-    final username = controller.text.trim().toLowerCase();
+    final username = normalizeDiscYouUsername(controller.text);
     controller.dispose();
     if (!isValidDiscYouUsername(username)) {
       ScaffoldMessenger.of(context).showSnackBar(
