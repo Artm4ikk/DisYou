@@ -2,51 +2,50 @@
 
 **Your community. Your vibe.**
 
-DiscYou is a cross-platform community and messaging app in active development, built with Flutter and Supabase.
+DiscYou is a Flutter community and messaging app backed by Supabase. The project is under active development.
 
-## Implemented in the current code
+## Current application code
 
-- Neon-purple Flutter interface and app navigation.
-- Email/password sign-up and sign-in through Supabase Auth.
-- Phone/password sign-up and sign-in with SMS verification code (requires enabling Phone Auth and configuring an SMS provider in Supabase).
-- Username captured during registration and editable from the profile screen.
-- Client-side validation for usernames and channel-message length (up to 4,000 characters).
-- Profile records created by a database trigger.
-- Community creation and membership.
-- Default `#general` channel on new communities.
-- Channel list and realtime text-message screen (requires the community SQL migration to be applied).
+The Flutter client currently contains:
 
-These features are a development foundation. Flutter static analysis and automated widget/unit tests run in GitHub Actions; the full registration, profile, community and realtime chat flows still need end-to-end testing against real user accounts.
+- Neon-purple interface and app navigation.
+- Email/password and phone/password authentication flows.
+- Username and display-name profile editing.
+- Profile customization, including avatar and profile details.
+- Community creation, membership, channels and realtime channel messaging.
+- Friend search by username, friend requests and friend list.
+- Direct conversations with realtime text messaging.
+- Online/offline presence indicators.
+- Direct-chat media and voice-message interface.
+- Voice/video call integration points using LiveKit.
+- A HOST panel with separate navigation screens for verification, team roles, communities, announcements and statistics.
+
+**Important:** a screen or client-side flow being present in the code does not mean its complete backend workflow has been verified. In particular, global HOST/ADMIN/MOD permissions, verification badge management, and some media/call workflows still require server-side implementation and end-to-end testing. The HOST panel currently displays section information; it does not yet grant roles or badges.
 
 ## Technology
 
 - Flutter / Dart
-- Supabase Auth, Postgres, Row Level Security and Realtime
-- WebRTC provider to be selected for voice/video in a later stage
+- Supabase Auth, PostgreSQL and Realtime
+- LiveKit integration for calls
+- Firebase Messaging dependencies for push-notification integration
 
-## Supabase setup
+## Supabase and local development
 
-In the Supabase Dashboard -> SQL Editor, run these scripts in order:
-
-1. `supabase/schema.sql`
-2. `supabase/community_schema.sql`
-
-The second script creates communities, memberships, channels, messages and their access policies.
-
-For local development:
+The project uses Supabase credentials supplied at build/run time:
 
 ```bash
-flutter create --platforms=android,ios,web .
 flutter pub get
-flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLIC_PUBLISHABLE_KEY
+flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLIC_ANON_OR_PUBLISHABLE_KEY
 ```
 
-Use only the public anon/publishable key in the client. Never embed a database password or `service_role` key in the app or commit them to Git.
+Use only the public anon/publishable key in the Flutter client. Never put a database password or service-role key in the app or commit it to Git.
 
-Email confirmation may be enabled in Supabase Auth. If enabled, a new user must confirm their email before signing in. Phone registration requires Phone Auth to be enabled and an SMS provider (such as Twilio, Vonage, or MessageBird) configured in Supabase Auth. Phone numbers must be entered in international format, for example `+4915112345678`.
+Database SQL files are stored in the `supabase/` directory. Apply the project's migrations in their intended order using the Supabase dashboard or the project's migration workflow. Do not run individual SQL files out of order.
 
-## Current limitations
+Phone authentication requires Phone Auth and a supported SMS provider to be configured in Supabase Auth. Email confirmation may also need to be completed before the first sign-in, depending on the project's Auth settings.
 
-This is not yet a complete messenger. Direct messages, friend discovery, invite links, full role/permission management, media uploads, push notifications, voice/video calls, screen sharing, bots, marketplace, premium features and production security hardening remain future implementation work.
+## Testing and release
 
-The GitHub Actions workflow currently performs dependency installation, static analysis and widget tests only. APK generation is intentionally deferred until the application is ready for its final build.
+GitHub Actions is configured for Flutter dependency installation, static analysis and automated tests. These checks do not replace end-to-end testing with real Supabase accounts.
+
+The Android APK is intentionally deferred until the main application work and testing are complete.
