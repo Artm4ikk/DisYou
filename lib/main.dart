@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
@@ -5255,25 +5256,48 @@ class HostAnnouncementDraftPage extends StatefulWidget {
 }
 
 class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
-  // Draft stays in memory while the app is running; it is not published.
-  static String _savedTitle = '';
-  static String _savedBody = '';
-  final _title = TextEditingController(text: _savedTitle);
-  final _body = TextEditingController(text: _savedBody);
-
-  void _saveDraft() {
-    _savedTitle = _title.text;
-    _savedBody = _body.text;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Черновик сохранён до закрытия приложения')),
-    );
-  }
+  static const _titleKey = 'host_announcement_draft_title';
+  static const _bodyKey = 'host_announcement_draft_body';
+  final _title = TextEditingController();
+  final _body = TextEditingController();
+  bool _loading = true;
+  bool _saving = false;
 
   @override
-  void dispose() {
-    _title.dispose();
-    _body.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _loadDraft();
+  }
+
+  Future<void> _loadDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _title.text = prefs.getString(_titleKey) ?? '';
+      _body.text = prefs.getString(_bodyKey) ?? '';
+    } catch (error) {
+      debugPrint('Could not load HOST announcement draft: $error');
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _saveDraft() async {
+    setState(() => _saving = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_titleKey, _title.text);
+      await prefs.setString(_bodyKey, _body.text);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Черновик сохранён на этом устройстве')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось сохранить черновик: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   void _preview() {
@@ -5298,29 +5322,41 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
   }
 
   @override
+  void dispose() {
+    _title.dispose();
+    _body.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Объявления')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text('Черновик объявления', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          const Text('Предпросмотр доступен. Публикация на сервере пока не подключена.', style: TextStyle(color: Colors.white70)),
-          const SizedBox(height: 20),
-          TextField(controller: _title, decoration: const InputDecoration(labelText: 'Заголовок')),
-          const SizedBox(height: 12),
-          TextField(controller: _body, minLines: 5, maxLines: 12, decoration: const InputDecoration(labelText: 'Текст объявления')),
-          const SizedBox(height: 16),
-          FilledButton.icon(onPressed: _preview, icon: const Icon(Icons.visibility_rounded), label: const Text('Предпросмотр')),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(onPressed: _saveDraft, icon: const Icon(Icons.save_outlined), label: const Text('Сохранить черновик')),
-        ],
-      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                const Text('Черновик объявления', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                const Text('Черновик сохраняется на устройстве. Серверная публикация ещё не подключена.', style: TextStyle(color: Colors.white70)),
+                const SizedBox(height: 20),
+                TextField(controller: _title, decoration: const InputDecoration(labelText: 'Заголовок')),
+                const SizedBox(height: 12),
+                TextField(controller: _body, minLines: 5, maxLines: 12, decoration: const InputDecoration(labelText: 'Текст объявления')),
+                const SizedBox(height: 16),
+                FilledButton.icon(onPressed: _preview, icon: const Icon(Icons.visibility_rounded), label: const Text('Предпросмотр')),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : _saveDraft,
+                  icon: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save_outlined),
+                  label: Text(_saving ? 'Сохранение…' : 'Сохранить черновик'),
+                ),
+              ],
+            ),
     );
   }
 }
-
 
 /// Counts only records visible to the current account through Supabase.
 class HostStatisticsPage extends StatefulWidget {
