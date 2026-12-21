@@ -2380,7 +2380,12 @@ class _HomeTabState extends State<_HomeTab> {
                 return _InfoPanel(title: 'Не удалось загрузить сообщества',
                   text: 'Проверь подключение и обнови экран. ${snapshot.error}');
               }
-              final items = snapshot.data ?? [];
+              final allItems = snapshot.data ?? [];
+              final items = allItems.where((item) {
+                final username = item['username']?.toString().toLowerCase() ?? '';
+                final reason = item['reason']?.toString().toLowerCase() ?? '';
+                return _filter.isEmpty || username.contains(_filter.replaceFirst('@', '')) || reason.contains(_filter);
+              }).toList();
               if (items.isEmpty) {
                 return const _InfoPanel(
                   title: 'Пока здесь пусто',
@@ -3603,7 +3608,7 @@ class _FriendsChatsTabState extends State<_FriendsChatsTab> {
         backgroundColor: const Color(0xFF39205F),
         child: Text(username.isNotEmpty ? username[0].toUpperCase() : '?'),
       ),
-      title: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(name?.isNotEmpty == true ? name! : '@' + username, overflow: TextOverflow.ellipsis)), if (person['is_verified'] == true) ...[const SizedBox(width: 5), const Icon(Icons.verified_rounded, color: Color(0xFF55A8FF), size: 16)]]),
+      title: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(name?.isNotEmpty == true ? name! : '@' + username, overflow: TextOverflow.ellipsis)), if (person['is_verified'] == true) ...[const SizedBox(width: 5), const DiscYouVerifiedBadge(size: 16)]]),
       subtitle: showPresence && userId != null
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -5289,6 +5294,24 @@ class HostVerificationPage extends StatefulWidget {
 
 class _HostVerificationPageState extends State<HostVerificationPage> {
   late Future<List<Map<String, dynamic>>> _requests;
+  String _filter = '';
+
+  String _statusLabel(String status) {
+    switch (status.toLowerCase()) {
+      case 'approved': return 'Одобрена';
+      case 'rejected': return 'Отклонена';
+      case 'pending': return 'Ожидает рассмотрения';
+      default: return status;
+    }
+  }
+
+  Color _statusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'approved': return Colors.greenAccent;
+      case 'rejected': return Colors.redAccent;
+      default: return Colors.orangeAccent;
+    }
+  }
 
   Future<List<Map<String, dynamic>>> _loadRequests() async {
     final rows = await Supabase.instance.client
@@ -5346,6 +5369,17 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
             style: TextStyle(color: Colors.white70),
           ),
           const SizedBox(height: 12),
+          TextField(
+            onChanged: (value) => setState(() => _filter = value.trim().toLowerCase()),
+            decoration: InputDecoration(
+              hintText: 'Найти заявку по @username или причине',
+              prefixIcon: const Icon(Icons.search_rounded),
+              filled: true,
+              fillColor: discYouSurface,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+            ),
+          ),
+          const SizedBox(height: 12),
           FutureBuilder<List<Map<String, dynamic>>>(
             future: _requests,
             builder: (context, snapshot) {
@@ -5375,7 +5409,7 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
                   color: discYouSurface,
                   child: Padding(
                     padding: EdgeInsets.all(18),
-                    child: Text('Заявок пока нет.'),
+                    child: Text(allItems.isEmpty ? 'Заявок пока нет.' : 'По этому запросу ничего не найдено.'),
                   ),
                 );
               }
@@ -5387,10 +5421,10 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
                   return Card(
                     color: discYouSurface,
                     child: ListTile(
-                      leading: const Icon(Icons.verified_user_outlined, color: discYouPurple),
+                      leading: Icon(Icons.verified_user_outlined, color: _statusColor(status)),
                       title: Text('@' + username),
                       subtitle: Text(
-                        reason + '\nСтатус: ' + status + ' · ' +
+                        reason + '\n' + _statusLabel(status) + ' · ' +
                         _dateLabel(item['created_at']),
                       ),
                       isThreeLine: true,
