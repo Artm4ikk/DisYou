@@ -5295,6 +5295,7 @@ class HostVerificationPage extends StatefulWidget {
 class _HostVerificationPageState extends State<HostVerificationPage> {
   late Future<List<Map<String, dynamic>>> _requests;
   String _filter = '';
+  String _statusFilter = 'all';
 
   String _statusLabel(String status) {
     switch (status.toLowerCase()) {
@@ -5380,6 +5381,24 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
             ),
           ),
           const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final entry in const {
+                'all': 'Все',
+                'pending': 'Ожидают',
+                'approved': 'Одобрены',
+                'rejected': 'Отклонены',
+              }.entries)
+                ChoiceChip(
+                  label: Text(entry.value),
+                  selected: _statusFilter == entry.key,
+                  onSelected: (_) => setState(() => _statusFilter = entry.key),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
           FutureBuilder<List<Map<String, dynamic>>>(
             future: _requests,
             builder: (context, snapshot) {
@@ -5408,7 +5427,9 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
                 final username = item['username']?.toString().toLowerCase() ?? '';
                 final reason = item['reason']?.toString().toLowerCase() ?? '';
                 final query = _filter.replaceFirst(RegExp(r'^@'), '');
-                return username.contains(query) || reason.contains(query);
+                final status = item['status']?.toString().toLowerCase() ?? 'pending';
+                return (username.contains(query) || reason.contains(query)) &&
+                    (_statusFilter == 'all' || status == _statusFilter);
               }).toList();
               if (items.isEmpty) {
                 return Card(
