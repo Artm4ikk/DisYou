@@ -63,7 +63,7 @@ bool isValidDiscYouUsername(String username) =>
 bool isValidDiscYouEmail(String email) {
   final value = email.trim();
   final at = value.indexOf('@');
-  if (at <= 0 || at != value.lastIndexOf('@') || value.contains(RegExp(r'\\s'))) {
+  if (at <= 0 || at != value.lastIndexOf('@') || value.contains(' ') || value.contains('\t')) {
     return false;
   }
 
@@ -77,9 +77,15 @@ bool isValidDiscYouEmail(String email) {
   if (labels.length < 2 || labels.any((label) => label.isEmpty)) {
     return false;
   }
-
-  final validLabel = RegExp(r'^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?
-
+  for (final label in labels) {
+    if (!RegExp(r'^[a-zA-Z0-9-]+$').hasMatch(label) ||
+        !RegExp(r'^[a-zA-Z0-9]').hasMatch(label) ||
+        !RegExp(r'[a-zA-Z0-9]$').hasMatch(label)) {
+      return false;
+    }
+  }
+  return RegExp(r'^[a-zA-Z]{2,}$').hasMatch(labels.last);
+}
 bool isValidDiscYouMessage(String content) {
   final normalized = content.trim();
   return normalized.isNotEmpty && normalized.length <= 4000;
