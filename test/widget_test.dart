@@ -29,6 +29,14 @@ void main() {
     expect(isValidDiscYouEmail('user@@example.com'), isFalse);
     expect(isValidDiscYouEmail('user@.example.com'), isFalse);
     expect(isValidDiscYouEmail('user@example.com.'), isFalse);
+    expect(isValidDiscYouEmail('first..last@example.com'), isFalse);
+    expect(isValidDiscYouEmail('.first@example.com'), isFalse);
+    expect(isValidDiscYouEmail('first.@example.com'), isFalse);
+    expect(isValidDiscYouEmail('user@-example.com'), isFalse);
+    expect(isValidDiscYouEmail('user@example-.com'), isFalse);
+    expect(isValidDiscYouEmail('user@example..com'), isFalse);
+    expect(isValidDiscYouEmail('user@example.c'), isFalse);
+    expect(isValidDiscYouEmail('user@exa mple.com'), isFalse);
     expect(isValidDiscYouEmail('user name@example.com'), isFalse);
   });
 
