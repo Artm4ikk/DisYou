@@ -5403,13 +5403,19 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
                   ),
                 );
               }
-              final items = snapshot.data ?? [];
+              final allItems = snapshot.data ?? [];
+              final items = allItems.where((item) {
+                final username = item['username']?.toString().toLowerCase() ?? '';
+                final reason = item['reason']?.toString().toLowerCase() ?? '';
+                final query = _filter.replaceFirst(RegExp(r'^@'), '');
+                return username.contains(query) || reason.contains(query);
+              }).toList();
               if (items.isEmpty) {
-                return const Card(
+                return Card(
                   color: discYouSurface,
                   child: Padding(
-                    padding: EdgeInsets.all(18),
-                    child: Text('Заявок пока нет.'),
+                    padding: const EdgeInsets.all(18),
+                    child: Text(allItems.isEmpty ? 'Заявок пока нет.' : 'По этому запросу ничего не найдено.'),
                   ),
                 );
               }
