@@ -5206,6 +5206,7 @@ class HostPanelSectionPage extends StatelessWidget {
   Widget build(BuildContext context) {
     if (title == 'Объявления') return const HostAnnouncementDraftPage();
     if (title == 'Статистика') return const HostStatisticsPage();
+    if (title == 'Сообщества') return const HostCommunitiesPage();
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: ListView(
@@ -5347,6 +5348,49 @@ class _HostStatisticsPageState extends State<HostStatisticsPage> {
             const Text('Данные, доступные текущему аккаунту. Это не общая статистика сервиса.', style: TextStyle(color: Colors.white70)),
             for (var i = 0; i < labels.length; i++)
               Card(color: discYouSurface, child: ListTile(title: Text(labels[i]), trailing: Text('${counts[i]}'))),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+
+class HostCommunitiesPage extends StatefulWidget {
+  const HostCommunitiesPage({super.key});
+  @override
+  State<HostCommunitiesPage> createState() => _HostCommunitiesPageState();
+}
+
+class _HostCommunitiesPageState extends State<HostCommunitiesPage> {
+  late Future<List<Map<String, dynamic>>> _communities;
+  Future<List<Map<String, dynamic>>> _load() async {
+    return await Supabase.instance.client.from('communities')
+        .select('id,name,description,created_at').order('created_at', ascending: false);
+  }
+  @override
+  void initState() { super.initState(); _communities = _load(); }
+  void _refresh() { setState(() { _communities = _load(); }); }
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Сообщества'), actions: [
+        IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: 'Обновить'),
+      ]),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _communities,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          if (snapshot.hasError) return Center(child: TextButton(onPressed: _refresh, child: const Text('Ошибка загрузки. Повторить')));
+          final items = snapshot.data ?? [];
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            const Text('Сообщества, доступные текущему аккаунту.', style: TextStyle(color: Colors.white70)),
+            if (items.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Нет доступных сообществ')),
+            for (final item in items)
+              Card(color: discYouSurface, child: ListTile(
+                title: Text(item['name']?.toString() ?? ''),
+                subtitle: Text(item['description']?.toString() ?? ''),
+              )),
           ]);
         },
       ),
