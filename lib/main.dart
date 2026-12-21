@@ -5208,6 +5208,7 @@ class HostPanelSectionPage extends StatelessWidget {
     if (title == 'Объявления') return const HostAnnouncementDraftPage();
     if (title == 'Статистика') return const HostStatisticsPage();
     if (title == 'Сообщества') return const HostCommunitiesPage();
+    if (title == 'Верификация') return const HostVerificationPage();
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: ListView(
@@ -5240,6 +5241,135 @@ class HostPanelSectionPage extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+
+/// Read-only HOST screen for viewing verification requests from Supabase.
+class HostVerificationPage extends StatefulWidget {
+  const HostVerificationPage({super.key});
+
+  @override
+  State<HostVerificationPage> createState() => _HostVerificationPageState();
+}
+
+class _HostVerificationPageState extends State<HostVerificationPage> {
+  late Future<List<Map<String, dynamic>>> _requests;
+
+  Future<List<Map<String, dynamic>>> _loadRequests() async {
+    final rows = await Supabase.instance.client
+        .from('verification_requests')
+        .select('id,user_id,username,reason,status,created_at')
+        .order('created_at', ascending: false);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _requests = _loadRequests();
+  }
+
+  void _refresh() {
+    setState(() => _requests = _loadRequests());
+  }
+
+  String _dateLabel(dynamic value) {
+    final date = DateTime.tryParse(value?.toString() ?? '');
+    if (date == null) return 'Дата не указана';
+    final local = date.toLocal();
+    final day = local.day.toString().padLeft(2, '0');
+    final month = local.month.toString().padLeft(2, '0');
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return day + '.' + month + '.' + local.year.toString() + ' ' + hour + ':' + minute;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Верификация'),
+        actions: [
+          IconButton(
+            onPressed: _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Обновить заявки',
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'Заявки на подтверждение аккаунта',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Заявки загружаются из Supabase. Сейчас доступен просмотр; '
+            'решения по заявкам и выдача галочки ещё не подключены.',
+            style: TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 12),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: _requests,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (snapshot.hasError) {
+                return Card(
+                  color: discYouSurface,
+                  child: ListTile(
+                    leading: const Icon(Icons.error_outline, color: Colors.orangeAccent),
+                    title: const Text('Не удалось загрузить заявки'),
+                    subtitle: Text(snapshot.error.toString()),
+                    trailing: IconButton(
+                      onPressed: _refresh,
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ),
+                );
+              }
+              final items = snapshot.data ?? [];
+              if (items.isEmpty) {
+                return const Card(
+                  color: discYouSurface,
+                  child: Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Text('Заявок пока нет.'),
+                  ),
+                );
+              }
+              return Column(
+                children: items.map((item) {
+                  final username = item['username']?.toString() ?? 'без username';
+                  final status = item['status']?.toString() ?? 'pending';
+                  final reason = item['reason']?.toString() ?? 'Причина не указана';
+                  return Card(
+                    color: discYouSurface,
+                    child: ListTile(
+                      leading: const Icon(Icons.verified_user_outlined, color: discYouPurple),
+                      title: Text('@' + username),
+                      subtitle: Text(
+                        reason + '\nСтатус: ' + status + ' · ' +
+                        _dateLabel(item['created_at']),
+                      ),
+                      isThreeLine: true,
+                    ),
+                  );
+                }).toList(),
+              );
+            },
           ),
         ],
       ),
