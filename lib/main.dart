@@ -5260,8 +5260,10 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
   static const _bodyKey = 'host_announcement_draft_body';
   final _title = TextEditingController();
   final _body = TextEditingController();
+  Timer? _autosaveTimer;
   bool _loading = true;
   bool _saving = false;
+  String _draftStatus = 'Изменения сохраняются автоматически';
 
   @override
   void initState() {
@@ -5276,28 +5278,52 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
       _body.text = prefs.getString(_bodyKey) ?? '';
     } catch (error) {
       debugPrint('Could not load HOST announcement draft: $error');
+      _draftStatus = 'Не удалось загрузить черновик';
     }
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _saveDraft() async {
-    setState(() => _saving = true);
+  void _scheduleAutosave(String _) {
+    _autosaveTimer?.cancel();
+    setState(() => _draftStatus = 'Есть несохранённые изменения…');
+    _autosaveTimer = Timer(const Duration(milliseconds: 650), () {
+      _persistDraft(showMessage: false);
+    });
+  }
+
+  Future<void> _persistDraft({required bool showMessage}) async {
+    if (!mounted) return;
+    setState(() {
+      _saving = true;
+      _draftStatus = 'Сохранение…';
+    });
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_titleKey, _title.text);
       await prefs.setString(_bodyKey, _body.text);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Черновик сохранён на этом устройстве')),
-      );
+      setState(() => _draftStatus = 'Сохранено на этом устройстве');
+      if (showMessage) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Черновик сохранён на этом устройстве')),
+        );
+      }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось сохранить черновик: $error')),
-      );
+      setState(() => _draftStatus = 'Ошибка сохранения');
+      if (showMessage) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось сохранить черновик: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _saveDraft() async {
+    _autosaveTimer?.cancel();
+    await _persistDraft(showMessage: true);
   }
 
   Future<void> _clearDraft() async {
@@ -5313,16 +5339,17 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
       ),
     );
     if (confirmed != true) return;
+    _autosaveTimer?.cancel();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_titleKey);
     await prefs.remove(_bodyKey);
     _title.clear();
     _body.clear();
     if (mounted) {
+      setState(() => _draftStatus = 'Черновик удалён');
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Черновик удалён')),
       );
-      setState(() {});
     }
   }
 
@@ -5349,6 +5376,7 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
 
   @override
   void dispose() {
+    _autosaveTimer?.cancel();
     _title.dispose();
     _body.dispose();
     super.dispose();
@@ -5365,18 +5393,26 @@ class _HostAnnouncementDraftPageState extends State<HostAnnouncementDraftPage> {
               children: [
                 const Text('Черновик объявления', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
-                const Text('Черновик сохраняется на устройстве. Серверная публикация ещё не подключена.', style: TextStyle(color: Colors.white70)),
-                const SizedBox(height: 20),
-                TextField(controller: _title, decoration: const InputDecoration(labelText: 'Заголовок')),
+                const Text('Черновик сохраняется на устройстве автоматически. Серверная публикация ещё не подключена.', style: TextStyle(color: Colors.white70)),
                 const SizedBox(height: 12),
-                TextField(controller: _body, minLines: 5, maxLines: 12, decoration: const InputDecoration(labelText: 'Текст объявления')),
+                Row(
+                  children: [
+                    if (_saving) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                    if (_saving) const SizedBox(width: 8),
+                    Expanded(child: Text(_draftStatus, style: const TextStyle(color: Colors.white60, fontSize: 12))),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(controller: _title, onChanged: _scheduleAutosave, decoration: const InputDecoration(labelText: 'Заголовок')),
+                const SizedBox(height: 12),
+                TextField(controller: _body, onChanged: _scheduleAutosave, minLines: 5, maxLines: 12, decoration: const InputDecoration(labelText: 'Текст объявления')),
                 const SizedBox(height: 16),
                 FilledButton.icon(onPressed: _preview, icon: const Icon(Icons.visibility_rounded), label: const Text('Предпросмотр')),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: _saving ? null : _saveDraft,
                   icon: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save_outlined),
-                  label: Text(_saving ? 'Сохранение…' : 'Сохранить черновик'),
+                  label: Text(_saving ? 'Сохранение…' : 'Сохранить сейчас'),
                 ),
                 const SizedBox(height: 8),
                 TextButton.icon(
