@@ -1987,6 +1987,15 @@ class _ProfileTabState extends State<_ProfileTab> {
               icon: const Icon(Icons.alternate_email),
               label: const Text('Изменить username'),
             ),
+            if (_username == '@discyou_official')
+              _ProfileActionButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const HostPanelPreview()),
+                ),
+                icon: const Icon(Icons.admin_panel_settings_rounded),
+                label: const Text('Панель HOST — прототип'),
+              ),
             const SizedBox(height: 8),
             _ProfileActionButton(
               onPressed: () => Navigator.push(
@@ -5057,6 +5066,52 @@ class _SimpleTab extends StatelessWidget {
             Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54)),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Interface preview only. No administrative actions are performed here.
+class HostPanelPreview extends StatelessWidget {
+  const HostPanelPreview({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const sections = <(IconData, String, String)>[
+      (Icons.verified_rounded, 'Верификация', 'Выдача и снятие галочек'),
+      (Icons.manage_accounts_rounded, 'Администраторы', 'Управление ролями'),
+      (Icons.groups_rounded, 'Сообщества', 'Управление сообществами'),
+      (Icons.campaign_rounded, 'Объявления', 'Официальные новости'),
+      (Icons.bar_chart_rounded, 'Статистика', 'Данные приложения'),
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('Панель HOST')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('Прототип интерфейса. Административные действия пока недоступны.',
+            style: TextStyle(color: Colors.white60)),
+          const SizedBox(height: 16),
+          for (final section in sections)
+            Card(
+              color: discYouSurface,
+              child: ListTile(
+                leading: Icon(section.$1, color: discYouPurple),
+                title: Text(section.$2),
+                subtitle: Text(section.$3),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: Text(section.$2),
+                    content: const Text('Функция пока не подключена.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Закрыть')),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
