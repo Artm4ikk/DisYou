@@ -1754,7 +1754,7 @@ class _ProfileTabState extends State<_ProfileTab> {
                   const SizedBox(width: 6),
                   const Tooltip(
                     message: 'Подтверждённый аккаунт DiscYou',
-                    child: Icon(Icons.verified_rounded, color: Color(0xFF55A8FF), size: 20),
+                    child: DiscYouVerifiedBadge(size: 20),
                   ),
                 ],
               ],
@@ -2990,7 +2990,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                               child: avatarUrl == null || avatarUrl.isEmpty
                                 ? const Icon(Icons.person_outline, size: 18) : null,
                             ),
-                            title: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))), if (profile['is_verified'] == true) ...[const SizedBox(width: 5), const Icon(Icons.verified_rounded, color: Color(0xFF55A8FF), size: 16)]]),
+                            title: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))), if (profile['is_verified'] == true) ...[const SizedBox(width: 5), const DiscYouVerifiedBadge(size: 16)]]),
                             subtitle: Text(username == null ? roleLabel : '@$username · $roleLabel',
                               style: const TextStyle(fontSize: 11, color: Colors.white54)),
                             trailing: canRemove ? IconButton(
@@ -5692,6 +5692,23 @@ class _HostCommunitiesPageState extends State<HostCommunitiesPage> {
           ]);
         },
       ),
+    );
+  }
+}
+
+
+class DiscYouVerifiedBadge extends StatelessWidget {
+  final double size;
+  const DiscYouVerifiedBadge({super.key, this.size = 18});
+
+  @override
+  Widget build(BuildContext context) {
+    const purple = Color(0xFFB44CFF);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        boxShadow: [BoxShadow(color: purple.withOpacity(0.65), blurRadius: 9, spreadRadius: 0.5)],
+      ),
+      child: Icon(Icons.verified_rounded, color: purple, size: size),
     );
   }
 }
