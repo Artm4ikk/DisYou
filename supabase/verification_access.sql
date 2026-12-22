@@ -57,6 +57,7 @@ create policy profiles_host_update
 
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
+grant usage on schema private to authenticated;
 
 create or replace function private.guard_verified_badge()
 returns trigger
