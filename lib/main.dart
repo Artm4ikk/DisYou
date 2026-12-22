@@ -2481,12 +2481,7 @@ class _HomeTabState extends State<_HomeTab> {
                 return _InfoPanel(title: 'Не удалось загрузить сообщества',
                   text: 'Проверь подключение и обнови экран. ${snapshot.error}');
               }
-              final allItems = snapshot.data ?? [];
-              final items = allItems.where((item) {
-                final username = item['username']?.toString().toLowerCase() ?? '';
-                final reason = item['reason']?.toString().toLowerCase() ?? '';
-                return _filter.isEmpty || username.contains(_filter.replaceFirst('@', '')) || reason.contains(_filter);
-              }).toList();
+              final items = snapshot.data ?? [];
               if (items.isEmpty) {
                 return const _InfoPanel(
                   title: 'Пока здесь пусто',
