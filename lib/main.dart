@@ -5462,7 +5462,7 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(approve ? 'Одобрить заявку?' : 'Отклонить заявку?'),
+        title: Text(approve ? 'Одобрить заявку?' : item['status'] == 'approved' ? 'Снять галочку?' : 'Отклонить заявку?'),
         content: Text('@${item['username']}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
@@ -5482,7 +5482,7 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
         },
       );
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(approve ? 'Заявка одобрена' : 'Заявка отклонена')));
+        SnackBar(content: Text(approve ? 'Заявка одобрена' : item['status'] == 'approved' ? 'Галочка снята' : 'Заявка отклонена')));
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Ошибка обработки: $error')));
@@ -5655,6 +5655,15 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
                       ),
                       isThreeLine: true,
                     ),
+                    if (status == 'approved')
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: OutlinedButton.icon(
+                          onPressed: _processing ? null : () => _decide(item, false),
+                          icon: const Icon(Icons.verified_outlined, color: Colors.redAccent),
+                          label: const Text('Снять галочку'),
+                        ),
+                      ),
                     if (status == 'pending')
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
