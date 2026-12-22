@@ -1164,6 +1164,57 @@ class _ProfileTabState extends State<_ProfileTab> {
     }
   }
 
+  Future<void> _requestVerification() async {
+    final db = Supabase.instance.client;
+    final user = db.auth.currentUser;
+    if (user == null || _saving) return;
+    final reason = TextEditingController();
+    final submitted = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Заявка на верификацию'),
+        content: TextField(
+          controller: reason,
+          maxLines: 4,
+          maxLength: 1000,
+          decoration: const InputDecoration(hintText: 'Почему нужен значок?'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Отмена')),
+          FilledButton(onPressed: () {
+            final value = reason.text.trim();
+            if (value.isNotEmpty) Navigator.pop(dialogContext, value);
+          }, child: const Text('Отправить')),
+        ],
+      ),
+    );
+    reason.dispose();
+    if (!mounted || submitted == null) return;
+    setState(() => _saving = true);
+    try {
+      final existing = await db.from('verification_requests').select('id')
+          .eq('user_id', user.id).eq('status', 'pending').limit(1);
+      if (existing.isNotEmpty) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Заявка уже ожидает рассмотрения.')));
+        return;
+      }
+      await db.from('verification_requests').insert({
+        'user_id': user.id,
+        'username': normalizeDiscYouUsername(_username),
+        'reason': submitted,
+        'status': 'pending',
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Заявка отправлена на рассмотрение.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось отправить заявку. Попробуй позже.')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _changeAvatar() async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null || _saving) return;
@@ -1783,6 +1834,14 @@ class _ProfileTabState extends State<_ProfileTab> {
               ),
             ],
             const SizedBox(height: 18),
+            if (!_isVerified) ...[
+              OutlinedButton.icon(
+                onPressed: _saving ? null : _requestVerification,
+                icon: const Icon(Icons.verified_outlined),
+                label: const Text('Подать заявку на верификацию'),
+              ),
+              const SizedBox(height: 8),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
