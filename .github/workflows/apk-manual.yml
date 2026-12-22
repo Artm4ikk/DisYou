@@ -38,3 +38,5 @@ jobs:
         with:
           name: DiscYou-Android-APK
           path: build/app/outputs/flutter-apk/app-debug.apk
+
+# Trigger requested Android APK build
