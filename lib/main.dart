@@ -2141,7 +2141,9 @@ class _ProfileTabState extends State<_ProfileTab> {
               icon: const Icon(Icons.alternate_email),
               label: const Text('Изменить username'),
             ),
-            if (_username == '@discyou_official')
+            if (['host', 'admin'].contains(
+              Supabase.instance.client.auth.currentUser?.appMetadata['role'],
+            ))
               _ProfileActionButton(
                 onPressed: () => Navigator.push(
                   context,
@@ -5347,7 +5349,7 @@ class HostPanelPreview extends StatelessWidget {
                         Text('Центр управления DiscYou',
                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                         SizedBox(height: 6),
-                        Text('Разделы панели подготовлены. Подключение серверных действий ещё не выполнено.',
+                        Text('Панель подключена к серверу. Доступ к действиям проверяется серверной ролью HOST.',
                           style: TextStyle(color: Colors.white70)),
                       ],
                     ),
@@ -5442,7 +5444,7 @@ class HostPanelSectionPage extends StatelessWidget {
 
 
 
-/// Read-only HOST screen for viewing verification requests from Supabase.
+/// HOST screen for reviewing and deciding verification requests in Supabase.
 class HostVerificationPage extends StatefulWidget {
   const HostVerificationPage({super.key});
 
@@ -5472,15 +5474,13 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
     setState(() => _processing = true);
     try {
       final db = Supabase.instance.client;
-      final status = approve ? 'approved' : 'rejected';
-      final updated = await db.from('verification_requests').update({'status': status})
-          .eq('id', item['id']).eq('status', 'pending').select('id');
-      if (updated.isEmpty) throw Exception('Заявка не обновлена');
-      if (approve) {
-        final profiles = await db.from('profiles').update({'is_verified': true})
-            .eq('id', item['user_id']).select('id');
-        if (profiles.isEmpty) throw Exception('Заявка одобрена, но галочка не выдана');
-      }
+      await db.rpc(
+        'decide_verification_request',
+        params: {
+          'p_request_id': item['id'],
+          'p_approve': approve,
+        },
+      );
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(approve ? 'Заявка одобрена' : 'Заявка отклонена')));
     } catch (error) {
@@ -5564,7 +5564,7 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
           const SizedBox(height: 8),
           const Text(
             'Заявки загружаются из Supabase. '
-            'Выбери решение для ожидающей заявки.',
+            'Одобрение и отклонение выполняются сервером только для HOST.',
             style: TextStyle(color: Colors.white70),
           ),
           const SizedBox(height: 12),
