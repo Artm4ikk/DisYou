@@ -3031,6 +3031,39 @@ class ChannelChatScreen extends StatefulWidget {
 }
 
 class _ChannelChatScreenState extends State<ChannelChatScreen> {
+  final Map<String, Future<Map<String, dynamic>?>> _authorProfiles = {};
+
+  Future<Map<String, dynamic>?> _loadAuthorProfile(String id) async {
+    try {
+      return await Supabase.instance.client.from('profiles')
+          .select('username,display_name,is_verified').eq('id', id).maybeSingle();
+    } catch (error) {
+      debugPrint('Message author profile failed: $error');
+      return null;
+    }
+  }
+
+  Widget _authorLabel(String id) {
+    final future = _authorProfiles.putIfAbsent(id, () => _loadAuthorProfile(id));
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: future,
+      builder: (context, snapshot) {
+        final profile = snapshot.data;
+        final name = (profile?['display_name'] as String?)?.trim();
+        final username = profile?['username'] as String?;
+        final label = name != null && name.isNotEmpty ? name
+            : username != null && username.isNotEmpty ? '@$username' : 'Пользователь';
+        return Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFD8BFFF)))),
+          if (profile?['is_verified'] == true) ...[
+            const SizedBox(width: 5), const DiscYouVerifiedBadge(size: 16),
+          ],
+        ]);
+      },
+    );
+  }
+
   final _messageController = TextEditingController();
   bool _sending = false;
   late final Stream<List<Map<String, dynamic>>> _messageStream;
@@ -3173,6 +3206,10 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              if (message['author_id'] is String) ...[
+                                _authorLabel(message['author_id'] as String),
+                                const SizedBox(height: 4),
+                              ],
                               Text(message['content'] as String),
                               const SizedBox(height: 4),
                               Text(timeLabel, style: const TextStyle(fontSize: 10, color: Colors.white54)),
