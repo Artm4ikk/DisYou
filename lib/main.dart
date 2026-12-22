@@ -3986,6 +3986,7 @@ class DirectChatScreen extends StatefulWidget {
 
 class _DirectChatScreenState extends State<DirectChatScreen> {
   final _messageController = TextEditingController();
+  bool _otherVerified = false;
   bool _sending = false;
   bool _calling = false;
   bool _sendingImage = false;
@@ -4003,10 +4004,28 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   void initState() {
     super.initState();
     _activeDirectConversationId = widget.conversationId;
+    unawaited(_loadOtherVerification());
     _messageStream = Supabase.instance.client.from('direct_messages')
         .stream(primaryKey: ['id'])
         .eq('conversation_id', widget.conversationId)
         .order('created_at', ascending: false);
+  }
+
+  Future<void> _loadOtherVerification() async {
+    final db = Supabase.instance.client;
+    final user = db.auth.currentUser;
+    if (user == null) return;
+    try {
+      final conversation = await db.from('direct_conversations')
+          .select('user_one,user_two').eq('id', widget.conversationId).single();
+      final otherId = conversation['user_one'] == user.id
+          ? conversation['user_two'] : conversation['user_one'];
+      final profile = await db.from('profiles').select('is_verified')
+          .eq('id', otherId).maybeSingle();
+      if (mounted) setState(() => _otherVerified = profile?['is_verified'] == true);
+    } catch (error) {
+      debugPrint('Verification badge unavailable: $error');
+    }
   }
 
   @override
@@ -4312,8 +4331,14 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(widget.otherName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: Text(widget.otherName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                if (_otherVerified) ...[
+                  const SizedBox(width: 5),
+                  const DiscYouVerifiedBadge(size: 16),
+                ],
+              ]),
               const Text('Личный чат', style: TextStyle(fontSize: 11, color: Colors.white54)),
             ],
           )),
