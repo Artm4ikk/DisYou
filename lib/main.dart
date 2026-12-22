@@ -5459,6 +5459,46 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
   late Future<List<Map<String, dynamic>>> _requests;
   String _filter = '';
   String _statusFilter = 'all';
+  bool _processing = false;
+  Future<void> _decide(Map<String, dynamic> item, bool approve) async {
+    if (_processing) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(approve ? 'Одобрить заявку?' : 'Отклонить заявку?'),
+        content: Text('@${item['username']}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Подтвердить')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _processing = true);
+    try {
+      final db = Supabase.instance.client;
+      final status = approve ? 'approved' : 'rejected';
+      final updated = await db.from('verification_requests').update({'status': status})
+          .eq('id', item['id']).eq('status', 'pending').select('id');
+      if (updated.isEmpty) throw Exception('Заявка не обновлена');
+      if (approve) {
+        final profiles = await db.from('profiles').update({'is_verified': true})
+            .eq('id', item['user_id']).select('id');
+        if (profiles.isEmpty) throw Exception('Заявка одобрена, но галочка не выдана');
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(approve ? 'Заявка одобрена' : 'Заявка отклонена')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Ошибка обработки: $error')));
+    } finally {
+      if (mounted) {
+        setState(() => _processing = false);
+        _refresh();
+      }
+    }
+  }
+
 
   String _statusLabel(String status) {
     switch (status.toLowerCase()) {
@@ -5528,8 +5568,8 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Заявки загружаются из Supabase. Сейчас доступен просмотр; '
-            'решения по заявкам и выдача галочки ещё не подключены.',
+            'Заявки загружаются из Supabase. '
+            'Выбери решение для ожидающей заявки.',
             style: TextStyle(color: Colors.white70),
           ),
           const SizedBox(height: 12),
@@ -5610,7 +5650,8 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
                   final reason = item['reason']?.toString() ?? 'Причина не указана';
                   return Card(
                     color: discYouSurface,
-                    child: ListTile(
+                    child: Column(children: [
+                    ListTile(
                       leading: Icon(Icons.verified_user_outlined, color: _statusColor(status)),
                       title: Text('@' + username),
                       subtitle: Text(
@@ -5619,6 +5660,17 @@ class _HostVerificationPageState extends State<HostVerificationPage> {
                       ),
                       isThreeLine: true,
                     ),
+                    if (status == 'pending')
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: Wrap(spacing: 8, children: [
+                          FilledButton.icon(onPressed: _processing ? null : () => _decide(item, true),
+                            icon: const Icon(Icons.check), label: const Text('Одобрить')),
+                          OutlinedButton.icon(onPressed: _processing ? null : () => _decide(item, false),
+                            icon: const Icon(Icons.close), label: const Text('Отклонить')),
+                        ]),
+                      ),
+                    ]),
                   );
                 }).toList(),
               );
