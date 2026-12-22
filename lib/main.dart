@@ -1164,6 +1164,43 @@ class _ProfileTabState extends State<_ProfileTab> {
     }
   }
 
+  Future<void> _showVerificationStatus() async {
+    final db = Supabase.instance.client;
+    final user = db.auth.currentUser;
+    if (user == null || _saving) return;
+    setState(() => _saving = true);
+    try {
+      final rows = await db.from('verification_requests')
+          .select('status,created_at')
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false).limit(1);
+      if (!mounted) return;
+      final status = rows.isEmpty ? '' : (rows.first['status'] ?? '').toString();
+      final message = switch (status) {
+        'pending' => 'Заявка ожидает рассмотрения HOST.',
+        'approved' => 'Заявка одобрена.',
+        'rejected' => 'Заявка отклонена.',
+        _ => 'Заявок пока нет.',
+      };
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Статус верификации'),
+          content: Text(message),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Закрыть')),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось загрузить статус заявки.')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _requestVerification() async {
     final db = Supabase.instance.client;
     final user = db.auth.currentUser;
@@ -1839,6 +1876,11 @@ class _ProfileTabState extends State<_ProfileTab> {
                 onPressed: _saving ? null : _requestVerification,
                 icon: const Icon(Icons.verified_outlined),
                 label: const Text('Подать заявку на верификацию'),
+              ),
+              TextButton.icon(
+                onPressed: _saving ? null : _showVerificationStatus,
+                icon: const Icon(Icons.receipt_long_outlined),
+                label: const Text('Статус заявки'),
               ),
               const SizedBox(height: 8),
             ],
