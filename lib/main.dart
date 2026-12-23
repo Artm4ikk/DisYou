@@ -3126,10 +3126,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                           style: const TextStyle(color: Colors.white54, fontSize: 12),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
-                        onTap: () => voice ? showDialog<void>(context: context, builder: (ctx) => AlertDialog(
-                          title: Text(name), content: const Text('Голосовая связь ещё не подключена.'),
-                          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть'))],
-                        )) : Navigator.push(context, MaterialPageRoute(
+                        onTap: () => voice ? Navigator.push(context, MaterialPageRoute(builder: (_) => CommunityVoiceScreen(channelId: channel['id'] as String, name: name))) : Navigator.push(context, MaterialPageRoute(
                           builder: (_) => ChannelChatScreen(
                             channelId: channel['id'] as String,
                             channelName: name,
@@ -3609,6 +3606,83 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
   }
 }
 
+
+class CommunityVoiceScreen extends StatefulWidget {
+  const CommunityVoiceScreen({super.key, required this.channelId, required this.name});
+  final String channelId;
+  final String name;
+  @override
+  State<CommunityVoiceScreen> createState() => _CommunityVoiceScreenState();
+}
+
+class _CommunityVoiceScreenState extends State<CommunityVoiceScreen> {
+  final Room room = Room();
+  bool connected = false;
+  bool mic = false;
+  bool busy = true;
+  String? error;
+  bool closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    room.addListener(_changed);
+    _join();
+  }
+  void _changed() { if (mounted && !closing) setState(() {}); }
+  Future<void> _join() async {
+    try {
+      final response = await Supabase.instance.client.functions.invoke('livekit-token', body: {'channel_id': widget.channelId});
+      if (response.status < 200 || response.status >= 300) throw Exception('Нет доступа к голосовому каналу');
+      final data = response.data as Map<String, dynamic>;
+      if (closing) return;
+      await room.connect(data['server_url'] as String, data['participant_token'] as String);
+      if (closing) { await room.disconnect(); return; }
+      await room.localParticipant?.setMicrophoneEnabled(true);
+      if (closing) { await room.disconnect(); return; }
+      if (mounted) setState(() { connected = true; mic = true; busy = false; });
+    } catch (e) {
+      if (mounted && !closing) setState(() { error = e.toString(); busy = false; });
+    }
+  }
+  Future<void> _toggle() async {
+    if (!connected || busy) return;
+    setState(() => busy = true);
+    try {
+      await room.localParticipant?.setMicrophoneEnabled(!mic);
+      if (mounted) setState(() => mic = !mic);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка микрофона: $e')));
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+  @override
+  void dispose() {
+    closing = true;
+    room.removeListener(_changed);
+    room.disconnect().then((_) => room.dispose());
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) {
+    final participants = room.remoteParticipants.values.toList();
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.name)),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        if (busy) const Center(child: CircularProgressIndicator()),
+        if (error != null) Text('Не удалось подключиться: $error'),
+        if (connected) ...[
+          const Text('Голосовой канал подключён'),
+          ListTile(leading: const Icon(Icons.person), title: const Text('Вы'), trailing: Icon(mic ? Icons.mic : Icons.mic_off)),
+          for (final p in participants) ListTile(leading: const Icon(Icons.person_outline), title: Text(p.name.isNotEmpty ? p.name : p.identity)),
+          const SizedBox(height: 20),
+          FilledButton.icon(onPressed: busy ? null : _toggle, icon: Icon(mic ? Icons.mic_off : Icons.mic), label: Text(mic ? 'Выключить микрофон' : 'Включить микрофон')),
+        ],
+        const SizedBox(height: 12),
+        OutlinedButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.call_end), label: const Text('Выйти из канала')),
+      ]),
+    );
+  }
+}
 class ChannelChatScreen extends StatefulWidget {
   const ChannelChatScreen({
     super.key, required this.channelId, required this.channelName,
