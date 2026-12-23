@@ -2934,7 +2934,16 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     ));
     final nameValue = n.text.trim(); final desc = d.text.trim(); n.dispose(); d.dispose();
     if (ok != true || !mounted) return;
-    if (nameValue.length < 2 || (channelId != null && !RegExp(r'^[a-z0-9-]{2,40}    return Scaffold(
+    if (nameValue.length < 2 || (channelId != null && !RegExp(r'^[a-z0-9-]{2,40}$').hasMatch(nameValue))) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Проверь название канала или сообщества')));
+      return;
+    }
+    await _manage(channelId == null ? 'edit_community' : 'edit_channel', target: channelId, value: nameValue, description: desc);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
       appBar: AppBar(
         title: Text(widget.communityName),
         actions: [
