@@ -125,9 +125,17 @@ Future<void> main() async {
     }
   }
 
+  final prefs = await SharedPreferences.getInstance();
+  discYouThemeMode.value = prefs.getString('appearance') == 'light' ? ThemeMode.light : ThemeMode.dark;
   runApp(DiscYouApp(configured: configured));
 }
 
+final discYouThemeMode = ValueNotifier<ThemeMode>(ThemeMode.dark);
+Future<void> setDiscYouTheme(ThemeMode mode) async {
+  discYouThemeMode.value = mode;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString('appearance', mode == ThemeMode.light ? 'light' : 'dark');
+}
 class DiscYouApp extends StatelessWidget {
   const DiscYouApp({super.key, required this.configured});
 
@@ -135,7 +143,20 @@ class DiscYouApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: discYouThemeMode,
+      builder: (context, mode, _) => MaterialApp(
+      themeMode: mode,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFF6F3FC),
+        colorScheme: const ColorScheme.light(primary: Color(0xFF7040C9), secondary: Color(0xFFB32ACB), surface: Color(0xFFF0EAF9)),
+        appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF6F3FC), foregroundColor: Color(0xFF241735), elevation: 0),
+        navigationBarTheme: const NavigationBarThemeData(backgroundColor: Color(0xFFEDE5F8), indicatorColor: Color(0xFFD8C5FF), height: 76),
+        cardTheme: CardThemeData(color: const Color(0xFFF0EAF9), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
+        inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: const Color(0xFFEDE6F7), border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
+      ),
       title: 'DiscYou',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -217,7 +238,7 @@ class DiscYouApp extends StatelessWidget {
       home: configured
           ? const AuthGate()
           : const SupabaseSetupScreen(),
-    );
+    ));
   }
 }
 
@@ -2151,6 +2172,15 @@ class _ProfileTabState extends State<_ProfileTab> {
               ]),
             ),
             const SizedBox(height: 18),
+            ValueListenableBuilder<ThemeMode>(
+              valueListenable: discYouThemeMode,
+              builder: (context, mode, _) => SwitchListTile(
+                secondary: Icon(mode == ThemeMode.light ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
+                title: const Text('Светлая тема'),
+                value: mode == ThemeMode.light,
+                onChanged: (enabled) => setDiscYouTheme(enabled ? ThemeMode.light : ThemeMode.dark),
+              ),
+            ),
             _ProfileActionButton(
               onPressed: _saving ? null : _editProfileSettings,
               icon: const Icon(Icons.tune_rounded),
