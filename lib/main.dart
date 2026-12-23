@@ -147,6 +147,7 @@ class DiscYouApp extends StatelessWidget {
       valueListenable: discYouThemeMode,
       builder: (context, mode, _) => MaterialApp(
       themeMode: mode,
+      themeAnimationDuration: Duration.zero,
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
@@ -165,7 +166,7 @@ class DiscYouApp extends StatelessWidget {
         colorScheme: const ColorScheme.dark(
           primary: discYouPurple,
           secondary: discYouPink,
-          surface: discYouSurface,
+          surface: const Color(0xFF1C182B),
         ),
         useMaterial3: true,
         cardTheme: CardThemeData(
@@ -189,12 +190,12 @@ class DiscYouApp extends StatelessWidget {
         ),
         dividerTheme: const DividerThemeData(color: Color(0xFF30283F), thickness: 1),
         bottomSheetTheme: const BottomSheetThemeData(
-          backgroundColor: discYouSurface,
+          backgroundColor: Color(0xFF1C182B),
           showDragHandle: true,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: discYouBackground,
+          backgroundColor: Color(0xFF0D0B16),
           foregroundColor: Colors.white,
           centerTitle: false,
           elevation: 0,
