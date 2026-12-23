@@ -160,7 +160,7 @@ class DiscYouApp extends StatelessWidget {
       ),
       title: 'DiscYou',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
+      darkTheme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: discYouBackground,
         colorScheme: const ColorScheme.dark(
