@@ -2869,6 +2869,392 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     }
   }
 
+
+  Future<void> _manage(String action, {String? target, String value = '', String description = ''}) async {
+    try {
+      await Supabase.instance.client.rpc('manage_community', params: {
+        'p_community_id': widget.communityId, 'p_action': action,
+        if (target != null) 'p_target': target, 'p_value': value, 'p_description': description,
+      });
+      if (!mounted) return;
+      if (action == 'leave' || action == 'transfer' || action == 'edit_community') {
+        Navigator.pop(context);
+        return;
+      }
+      setState(() { _channels = _loadChannels(); _members = _loadMembers(); });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Изменения сохранены')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось выполнить действие: $e')));
+    }
+  }
+
+  Future<void> _editItem({String? channelId, required String name, required String description}) async {
+    final n = TextEditingController(text: name);
+    final d = TextEditingController(text: description);
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(channelId == null ? 'Настройки сообщества' : 'Редактировать канал'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: n, maxLength: channelId == null ? 64 : 40, decoration: const InputDecoration(labelText: 'Название')),
+        TextField(controller: d, maxLength: channelId == null ? 500 : 300, decoration: const InputDecoration(labelText: 'Описание')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Сохранить'))],
+    ));
+    final nameValue = n.text.trim(); final desc = d.text.trim(); n.dispose(); d.dispose();
+    if (ok != true || !mounted) return;
+    if (nameValue.length < 2 || (channelId != null && !RegExp(r'^[a-z0-9-]{2,40}
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.communityName),
+        actions: [
+          IconButton(tooltip: 'Настройки сообщества', onPressed: _communitySettings, icon: const Icon(Icons.settings_rounded)),
+          IconButton(
+            tooltip: 'Создать приглашение',
+            onPressed: _createInvite,
+            icon: const Icon(Icons.link_rounded),
+          ),
+          IconButton(
+            tooltip: 'Добавить участника',
+            onPressed: _showAddMemberDialog,
+            icon: const Icon(Icons.person_add_alt_1_rounded),
+          ),
+          IconButton(
+            tooltip: 'Создать канал',
+            onPressed: _creating ? null : _showCreateChannelDialog,
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _channels,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off_rounded, size: 42, color: Colors.white54),
+                    const SizedBox(height: 12),
+                    const Text('Не удалось загрузить каналы'),
+                    const SizedBox(height: 8),
+                    Text(snapshot.error.toString(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                    TextButton.icon(
+                      onPressed: () => setState(() {
+                        _channels = _loadChannels();
+                        _members = _loadMembers();
+                      }),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Повторить'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          final channels = snapshot.data ?? [];
+          return RefreshIndicator(
+            onRefresh: () async {
+              setState(() {
+                _channels = _loadChannels();
+                _members = _loadMembers();
+              });
+              await Future.wait([_channels, _members]);
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF482477), Color(0xFF211536), Color(0xFF171320)],
+                    ),
+                    border: Border.all(color: discYouPurple.withValues(alpha: 0.35)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: const Icon(Icons.groups_rounded, size: 32, color: Color(0xFFE6D5FF)),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(widget.communityName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 5),
+                            const Text('Пространство для общения и общих интересов',
+                              style: TextStyle(color: Colors.white70, fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    const Icon(Icons.forum_rounded, color: Color(0xFFC7A6FF), size: 19),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('КАНАЛЫ',
+                        style: TextStyle(color: Color(0xFFC7A6FF), fontWeight: FontWeight.bold, letterSpacing: 1.3)),
+                    ),
+                    Text('${channels.length}',
+                      style: const TextStyle(color: Colors.white54, fontWeight: FontWeight.w600)),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Создать канал',
+                      onPressed: _creating ? null : _showCreateChannelDialog,
+                      icon: const Icon(Icons.add_circle_outline_rounded, color: Color(0xFFD8BFFF)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (channels.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                    decoration: BoxDecoration(
+                      color: discYouSurface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+                    ),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.tag_rounded, size: 36, color: Color(0xFFC7A6FF)),
+                        const SizedBox(height: 10),
+                        const Text('Пока нет каналов',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        const SizedBox(height: 5),
+                        const Text('Создай первый канал, чтобы участники могли начать общаться.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white54, fontSize: 12)),
+                        const SizedBox(height: 14),
+                        FilledButton.icon(
+                          onPressed: _creating ? null : _showCreateChannelDialog,
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('Создать канал'),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  ...channels.map((channel) {
+                    final name = channel['name'] as String? ?? 'Канал';
+                    final description = (channel['description'] as String?) ?? '';
+                    return Card(
+                      color: discYouSurface,
+                      elevation: 0,
+                      margin: const EdgeInsets.only(bottom: 9),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+                      ),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                        leading: Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF39205F),
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: const Icon(Icons.tag_rounded, color: Color(0xFFD8BFFF)),
+                        ),
+                        onLongPress: () => _channelOptions(channel),
+                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text(
+                          description.isEmpty ? 'Общий текстовый канал' : description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white54, fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => ChannelChatScreen(
+                            channelId: channel['id'] as String,
+                            channelName: name,
+                          ),
+                        )),
+                      ),
+                    );
+                  }),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    const Icon(Icons.people_alt_rounded, color: Color(0xFFC7A6FF), size: 19),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('УЧАСТНИКИ',
+                        style: TextStyle(color: Color(0xFFC7A6FF), fontWeight: FontWeight.bold, letterSpacing: 1.3)),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Добавить участника',
+                      onPressed: _showAddMemberDialog,
+                      icon: const Icon(Icons.person_add_alt_1_rounded, color: Color(0xFFD8BFFF)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _members,
+                  builder: (context, memberSnapshot) {
+                    if (memberSnapshot.connectionState == ConnectionState.waiting) {
+                      return const Padding(
+                        padding: EdgeInsets.all(18),
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+                    if (memberSnapshot.hasError) {
+                      return Card(
+                        color: discYouSurface,
+                        child: ListTile(
+                          leading: const Icon(Icons.people_outline),
+                          title: const Text('Не удалось загрузить участников'),
+                          trailing: IconButton(
+                            tooltip: 'Повторить',
+                            onPressed: () => setState(() => _members = _loadMembers()),
+                            icon: const Icon(Icons.refresh_rounded),
+                          ),
+                        ),
+                      );
+                    }
+                    final members = memberSnapshot.data ?? [];
+                    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+                    final currentMember = members.where((m) => m['user_id'] == currentUserId).toList();
+                    final myRole = currentMember.isEmpty ? null : currentMember.first['role'] as String?;
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: discYouSurface,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                      ),
+                      child: ExpansionTile(
+                        initiallyExpanded: true,
+                        shape: const RoundedRectangleBorder(),
+                        collapsedShape: const RoundedRectangleBorder(),
+                        leading: const Icon(Icons.people_alt_rounded, color: Color(0xFFD8BFFF)),
+                        title: Text('Все участники · ${members.length}',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: const Text('Состав сообщества',
+                          style: TextStyle(color: Colors.white54, fontSize: 11)),
+                        children: members.map((member) {
+                          final profile = member['profile'] as Map<String, dynamic>;
+                          final username = profile['username'] as String?;
+                          final displayName = profile['display_name'] as String?;
+                          final title = (displayName != null && displayName.isNotEmpty)
+                            ? displayName : (username != null ? '@$username' : 'Пользователь');
+                          final role = member['role'] as String? ?? 'member';
+                          final roleLabel = role == 'owner' ? 'Владелец'
+                            : role == 'moderator' ? 'Модератор' : 'Участник';
+                          final avatarUrl = profile['avatar_url'] as String?;
+                          final canRemove = currentUserId != null
+                            && member['user_id'] != currentUserId
+                            && role != 'owner'
+                            && (myRole == 'owner' || (myRole == 'moderator' && role == 'member'));
+                          return ListTile(
+                            dense: true,
+                            onLongPress: myRole == 'owner' && role != 'owner' ? () => _memberOptions(member['user_id'] as String) : null,
+                            leading: CircleAvatar(
+                              radius: 18,
+                              backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty
+                                ? NetworkImage(avatarUrl) : null,
+                              child: avatarUrl == null || avatarUrl.isEmpty
+                                ? const Icon(Icons.person_outline, size: 18) : null,
+                            ),
+                            title: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))), if (profile['is_verified'] == true) ...[const SizedBox(width: 5), const DiscYouVerifiedBadge(size: 16)]]),
+                            subtitle: Text(username == null ? roleLabel : '@$username · $roleLabel',
+                              style: const TextStyle(fontSize: 11, color: Colors.white54)),
+                            trailing: canRemove ? IconButton(
+                              tooltip: 'Удалить участника',
+                              onPressed: () => _removeMember(member['user_id'] as String, title),
+                              icon: const Icon(Icons.person_remove_alt_1_rounded, color: Colors.redAccent, size: 20),
+                            ) : null,
+                          );
+                        }).toList(),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+).hasMatch(nameValue))) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Проверь название канала или сообщества'))); return;
+    }
+    await _manage(channelId == null ? 'edit_community' : 'edit_channel', target: channelId, value: nameValue, description: desc);
+  }
+
+  Future<void> _confirmManage(String action, String label, {String? target}) async {
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(label), content: const Text('Подтвердить действие?'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Подтвердить'))],
+    ));
+    if (ok == true && mounted) await _manage(action, target: target);
+  }
+
+  Future<void> _communitySettings() async {
+    try {
+      final rows = await Supabase.instance.client.from('communities').select('name,description').eq('id', widget.communityId).single();
+      final member = await Supabase.instance.client.from('community_members').select('role').eq('community_id', widget.communityId).eq('user_id', Supabase.instance.client.auth.currentUser!.id).single();
+      if (!mounted) return;
+      final action = await showModalBottomSheet<String>(context: context, builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (member['role'] == 'owner') ListTile(leading: const Icon(Icons.edit), title: const Text('Изменить сообщество'), onTap: () => Navigator.pop(ctx, 'edit')),
+        if (member['role'] != 'owner') ListTile(leading: const Icon(Icons.exit_to_app), title: const Text('Покинуть сообщество'), onTap: () => Navigator.pop(ctx, 'leave')),
+      ])));
+      if (!mounted) return;
+      if (action == 'edit') await _editItem(name: rows['name'] as String, description: rows['description'] as String? ?? '');
+      if (action == 'leave') await _confirmManage('leave', 'Покинуть сообщество?');
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка: $e'))); }
+  }
+
+  Future<void> _channelOptions(Map<String, dynamic> channel) async {
+    final action = await showModalBottomSheet<String>(context: context, builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(leading: const Icon(Icons.edit), title: const Text('Редактировать канал'), onTap: () => Navigator.pop(ctx, 'edit')),
+      ListTile(leading: const Icon(Icons.delete_outline), title: const Text('Удалить канал'), onTap: () => Navigator.pop(ctx, 'delete')),
+    ])));
+    if (!mounted) return;
+    if (action == 'edit') await _editItem(channelId: channel['id'] as String, name: channel['name'] as String, description: channel['description'] as String? ?? '');
+    if (action == 'delete') await _confirmManage('delete_channel', 'Удалить канал вместе с сообщениями?', target: channel['id'] as String);
+  }
+
+  Future<void> _memberOptions(String id) async {
+    final action = await showModalBottomSheet<String>(context: context, builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(title: const Text('Назначить модератором'), onTap: () => Navigator.pop(ctx, 'moderator')),
+      ListTile(title: const Text('Сделать участником'), onTap: () => Navigator.pop(ctx, 'member')),
+      ListTile(title: const Text('Передать владение'), onTap: () => Navigator.pop(ctx, 'transfer')),
+    ])));
+    if (action != null && mounted) await _confirmManage(action, 'Изменить роль участника?', target: id);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
