@@ -3619,9 +3619,10 @@ class _CommunityVoiceScreenState extends State<CommunityVoiceScreen> {
   final Room room = Room();
   bool connected = false;
   bool mic = false;
+  bool camera = false;
   bool busy = true;
-  String? error;
   bool closing = false;
+  String? error;
 
   @override
   void initState() {
@@ -3633,7 +3634,7 @@ class _CommunityVoiceScreenState extends State<CommunityVoiceScreen> {
   Future<void> _join() async {
     try {
       final response = await Supabase.instance.client.functions.invoke('livekit-token', body: {'channel_id': widget.channelId});
-      if (response.status < 200 || response.status >= 300) throw Exception('Нет доступа к голосовому каналу');
+      if (response.status < 200 || response.status >= 300) throw Exception('Нет доступа к каналу');
       final data = response.data as Map<String, dynamic>;
       if (closing) return;
       await room.connect(data['server_url'] as String, data['participant_token'] as String);
@@ -3645,15 +3646,25 @@ class _CommunityVoiceScreenState extends State<CommunityVoiceScreen> {
       if (mounted && !closing) setState(() { error = e.toString(); busy = false; });
     }
   }
-  Future<void> _toggle() async {
+  Future<void> _toggleMic() async {
     if (!connected || busy) return;
     setState(() => busy = true);
     try {
       await room.localParticipant?.setMicrophoneEnabled(!mic);
-      if (mounted) setState(() => mic = !mic);
+      if (mounted && !closing) setState(() => mic = !mic);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка микрофона: $e')));
-    } finally { if (mounted) setState(() => busy = false); }
+      if (mounted && !closing) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка микрофона: $e')));
+    } finally { if (mounted && !closing) setState(() => busy = false); }
+  }
+  Future<void> _toggleCamera() async {
+    if (!connected || busy) return;
+    setState(() => busy = true);
+    try {
+      await room.localParticipant?.setCameraEnabled(!camera);
+      if (mounted && !closing) setState(() => camera = !camera);
+    } catch (e) {
+      if (mounted && !closing) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка камеры: $e')));
+    } finally { if (mounted && !closing) setState(() => busy = false); }
   }
   @override
   void dispose() {
@@ -3662,24 +3673,51 @@ class _CommunityVoiceScreenState extends State<CommunityVoiceScreen> {
     room.disconnect().then((_) => room.dispose());
     super.dispose();
   }
+  Widget _tile(String name, VideoTrack? track) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Stack(fit: StackFit.expand, children: [
+        if (track != null) VideoTrackRenderer(track)
+        else Container(color: const Color(0xFF251B38), child: const Icon(Icons.person, size: 48)),
+        Positioned(left: 8, bottom: 8, right: 8, child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white, backgroundColor: Colors.black54))),
+      ]),
+    );
+  }
   @override
   Widget build(BuildContext context) {
-    final participants = room.remoteParticipants.values.toList();
+    final tiles = <Widget>[];
+    if (connected) {
+      VideoTrack? localVideo;
+      final local = room.localParticipant;
+      if (local != null) {
+        for (final pub in local.videoTrackPublications) {
+          if (!pub.muted && pub.track is VideoTrack) localVideo = pub.track as VideoTrack;
+        }
+      }
+      tiles.add(_tile('Вы', localVideo));
+      for (final p in room.remoteParticipants.values) {
+        VideoTrack? video;
+        for (final pub in p.videoTrackPublications) {
+          if (!pub.muted && pub.track is VideoTrack) video = pub.track as VideoTrack;
+        }
+        tiles.add(_tile(p.name.isNotEmpty ? p.name : p.identity, video));
+      }
+    }
     return Scaffold(
       appBar: AppBar(title: Text(widget.name)),
-      body: ListView(padding: const EdgeInsets.all(20), children: [
-        if (busy) const Center(child: CircularProgressIndicator()),
-        if (error != null) Text('Не удалось подключиться: $error'),
-        if (connected) ...[
-          const Text('Голосовой канал подключён'),
-          ListTile(leading: const Icon(Icons.person), title: const Text('Вы'), trailing: Icon(mic ? Icons.mic : Icons.mic_off)),
-          for (final p in participants) ListTile(leading: const Icon(Icons.person_outline), title: Text(p.name.isNotEmpty ? p.name : p.identity)),
-          const SizedBox(height: 20),
-          FilledButton.icon(onPressed: busy ? null : _toggle, icon: Icon(mic ? Icons.mic_off : Icons.mic), label: Text(mic ? 'Выключить микрофон' : 'Включить микрофон')),
-        ],
-        const SizedBox(height: 12),
-        OutlinedButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.call_end), label: const Text('Выйти из канала')),
-      ]),
+      body: SafeArea(child: Column(children: [
+        if (busy) const LinearProgressIndicator(),
+        if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text('Не удалось подключиться: $error')),
+        Expanded(child: GridView.count(crossAxisCount: 2, padding: const EdgeInsets.all(12),
+          mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.85, children: tiles)),
+        if (connected) Wrap(alignment: WrapAlignment.center, spacing: 12, children: [
+          IconButton.filled(onPressed: busy ? null : _toggleMic, tooltip: mic ? 'Выключить микрофон' : 'Включить микрофон', icon: Icon(mic ? Icons.mic : Icons.mic_off)),
+          IconButton.filled(onPressed: busy ? null : _toggleCamera, tooltip: camera ? 'Выключить камеру' : 'Включить камеру', icon: Icon(camera ? Icons.videocam : Icons.videocam_off)),
+        ]),
+        Padding(padding: const EdgeInsets.all(16), child: OutlinedButton.icon(onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.call_end), label: const Text('Выйти из канала'))),
+      ])),
     );
   }
 }
