@@ -2610,10 +2610,13 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
 
   Future<List<Map<String, dynamic>>> _loadChannels() async {
     final rows = await Supabase.instance.client.from('channels')
-      .select('id,name,description')
+      .select('id,name,description,category_id,channel_kind')
       .eq('community_id', widget.communityId)
       .order('created_at');
-    return rows.map<Map<String, dynamic>>((row) => row).toList();
+    final cats = await Supabase.instance.client.from('channel_categories').select('id,name').eq('community_id', widget.communityId);
+    final names = {for (final c in cats) c['id'] as String: c['name'] as String};
+    return rows.map<Map<String, dynamic>>((row) => {...row, 'category_name': names[row['category_id']] ?? ''}).toList()
+      ..sort((a,b) => (a['category_name'] as String).compareTo(b['category_name'] as String));
   }
 
   Future<List<Map<String, dynamic>>> _loadMembers() async {
@@ -2793,7 +2796,29 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     }
   }
 
+  Future<void> _createCategory() async {
+    final c = TextEditingController();
+    final name = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Новая категория'),
+      content: TextField(controller: c, maxLength: 64, decoration: const InputDecoration(labelText: 'Название')),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Создать'))]));
+    c.dispose();
+    if (name == null || name.length < 2 || !mounted) return;
+    try {
+      await Supabase.instance.client.from('channel_categories').insert({'community_id': widget.communityId, 'name': name});
+      if (mounted) setState(() => _channels = _loadChannels());
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка: $e'))); }
+  }
+
   Future<void> _showCreateChannelDialog() async {
+    List<Map<String, dynamic>> cats;
+    try {
+      cats = await Supabase.instance.client.from('channel_categories').select('id,name').eq('community_id', widget.communityId);
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка: $e'))); return; }
+    if (!mounted) return;
+    String kind = 'text';
+    String? category;
     _channelNameController.clear();
     _channelDescriptionController.clear();
     final confirmed = await showDialog<bool>(
@@ -2801,7 +2826,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: discYouSurface,
         title: const Text('Создать канал'),
-        content: Column(
+        content: StatefulBuilder(builder: (ctx, setLocal) => SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
@@ -2819,8 +2844,16 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                 hintText: 'Описание (необязательно)',
               ),
             ),
+            DropdownButton<String>(value: kind, items: const [
+              DropdownMenuItem(value: 'text', child: Text('Текстовый')),
+              DropdownMenuItem(value: 'voice', child: Text('Голосовой')),
+            ], onChanged: (v) { if (v != null) setLocal(() => kind = v); }),
+            DropdownButton<String>(value: category ?? '', isExpanded: true,
+              items: [const DropdownMenuItem(value: '', child: Text('Без категории')),
+                for (final c in cats) DropdownMenuItem(value: c['id'] as String, child: Text(c['name'] as String))],
+              onChanged: (v) => setLocal(() => category = v == null || v.isEmpty ? null : v)),
           ],
-        ),
+        ))),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -2847,10 +2880,9 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
 
     setState(() => _creating = true);
     try {
-      await Supabase.instance.client.rpc('create_channel', params: {
-        'p_community_id': widget.communityId,
-        'p_name': name,
-        'p_description': _channelDescriptionController.text.trim(),
+      await Supabase.instance.client.rpc('create_typed_channel', params: {
+        'p_community_id': widget.communityId, 'p_name': name,
+        'p_description': _channelDescriptionController.text.trim(), 'p_kind': kind, 'p_category': category,
       });
       setState(() => _channels = _loadChannels());
       if (mounted) {
@@ -2907,6 +2939,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
       appBar: AppBar(
         title: Text(widget.communityName),
         actions: [
+          IconButton(tooltip: 'Создать категорию', onPressed: _createCategory, icon: const Icon(Icons.create_new_folder_outlined)),
           IconButton(tooltip: 'Настройки сообщества', onPressed: _communitySettings, icon: const Icon(Icons.settings_rounded)),
           IconButton(
             tooltip: 'Создать приглашение',
@@ -3063,6 +3096,8 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                   ...channels.map((channel) {
                     final name = channel['name'] as String? ?? 'Канал';
                     final description = (channel['description'] as String?) ?? '';
+                    final voice = channel['channel_kind'] == 'voice';
+                    final categoryName = channel['category_name'] as String? ?? '';
                     return Card(
                       color: discYouSurface,
                       elevation: 0,
@@ -3080,18 +3115,21 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                             color: const Color(0xFF39205F),
                             borderRadius: BorderRadius.circular(13),
                           ),
-                          child: const Icon(Icons.tag_rounded, color: Color(0xFFD8BFFF)),
+                          child: Icon(voice ? Icons.volume_up_rounded : Icons.tag_rounded, color: const Color(0xFFD8BFFF)),
                         ),
                         onLongPress: () => _channelOptions(channel),
                         title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text(
-                          description.isEmpty ? 'Общий текстовый канал' : description,
+                          [if (categoryName.isNotEmpty) categoryName, voice ? 'Голосовой канал' : 'Текстовый канал', if (description.isNotEmpty) description].join(' • '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Colors.white54, fontSize: 12),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
-                        onTap: () => Navigator.push(context, MaterialPageRoute(
+                        onTap: () => voice ? showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+                          title: Text(name), content: const Text('Голосовая связь ещё не подключена.'),
+                          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть'))],
+                        )) : Navigator.push(context, MaterialPageRoute(
                           builder: (_) => ChannelChatScreen(
                             channelId: channel['id'] as String,
                             channelName: name,
@@ -3176,7 +3214,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                             && (myRole == 'owner' || (myRole == 'moderator' && role == 'member'));
                           return ListTile(
                             dense: true,
-                            onLongPress: myRole == 'owner' && role != 'owner' ? () => _memberOptions(member['user_id'] as String) : null,
+                            onLongPress: canRemove ? () => _memberOptions(member['user_id'] as String) : null,
                             leading: CircleAvatar(
                               radius: 18,
                               backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty
@@ -3248,11 +3286,24 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
 
   Future<void> _memberOptions(String id) async {
     final action = await showModalBottomSheet<String>(context: context, builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(title: const Text('Заблокировать участника'), onTap: () => Navigator.pop(ctx, 'ban')),
       ListTile(title: const Text('Назначить модератором'), onTap: () => Navigator.pop(ctx, 'moderator')),
       ListTile(title: const Text('Сделать участником'), onTap: () => Navigator.pop(ctx, 'member')),
       ListTile(title: const Text('Передать владение'), onTap: () => Navigator.pop(ctx, 'transfer')),
     ])));
-    if (action != null && mounted) await _confirmManage(action, 'Изменить роль участника?', target: id);
+    if (action == 'ban' && mounted) {
+      final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Заблокировать участника?'),
+        content: const Text('Участник будет удалён и не сможет вернуться по приглашению.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Заблокировать'))]));
+      if (ok == true && mounted) {
+        try {
+          await Supabase.instance.client.rpc('ban_community_member', params: {'p_community_id': widget.communityId, 'p_target': id});
+          if (mounted) setState(() => _members = _loadMembers());
+        } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка: $e'))); }
+      }
+    } else if (action != null && mounted) await _confirmManage(action, 'Изменить роль участника?', target: id);
   }
 
   @override
