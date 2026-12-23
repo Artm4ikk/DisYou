@@ -3387,6 +3387,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
+                  _DiscYouEmojiButton(controller: _messageController, onChanged: () => setState(() {})),
                   Expanded(
                     child: TextField(
                       controller: _messageController,
@@ -4573,6 +4574,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.image_rounded, color: discYouPurple),
               ),
+              _DiscYouEmojiButton(controller: _messageController, onChanged: () => setState(() {})),
               Expanded(child: TextField(
                 enabled: !_recordingVoice && !_sendingVoice,
                 onChanged: (_) => setState(() {}),
@@ -6046,4 +6048,76 @@ class DiscYouVerifiedBadge extends StatelessWidget {
       child: Icon(Icons.verified_rounded, color: purple, size: size),
     );
   }
+}
+
+/// Built-in DiscYou emoji packs. Exclusive pack is shown only to verified users.
+class _DiscYouEmojiButton extends StatelessWidget {
+  const _DiscYouEmojiButton({required this.controller, required this.onChanged});
+  final TextEditingController controller;
+  final VoidCallback onChanged;
+
+  static const common = ['💜', '✨', '🌙', '🔥', '😂', '🥹', '🚀', '👾', '🎮', '💎', '⚡', '🌈'];
+  static const branded = ['💜✨', '👾💜', '🌙🔮', '⚡💜', '🎮✨', '🚀🌌', '🦋💜', '💎✨'];
+  static const exclusive = ['👑💎', '🌟👑', '🔮✨', '🦄🌌', '💜🪽', '🏆✨', '🌠💎', '👑💜'];
+
+  Future<void> _open(BuildContext context) async {
+    bool verified = false;
+    final db = Supabase.instance.client;
+    final id = db.auth.currentUser?.id;
+    if (id != null) {
+      try {
+        final profile = await db.from('profiles').select('is_verified').eq('id', id).maybeSingle();
+        verified = profile?['is_verified'] == true;
+      } catch (_) {
+        verified = false;
+      }
+    }
+    if (!context.mounted) return;
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text('Эмодзи DiscYou', style: Theme.of(sheet).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            _emojiSection(sheet, 'Обычные', common),
+            _emojiSection(sheet, 'Фирменные', branded),
+            if (verified) _emojiSection(sheet, 'Эксклюзив • для обладателей галочки', exclusive)
+            else const Padding(padding: EdgeInsets.only(top: 12), child: Text('🔒 Эксклюзивные эмодзи доступны с галочкой')),
+          ]),
+        ),
+      ),
+    );
+    if (selected == null || !context.mounted) return;
+    final value = controller.value;
+    final selection = value.selection;
+    final start = selection.isValid ? selection.start : value.text.length;
+    final end = selection.isValid ? selection.end : value.text.length;
+    if (value.text.length - (end - start) + selected.length > 4000) return;
+    controller.value = TextEditingValue(
+      text: value.text.replaceRange(start, end, selected),
+      selection: TextSelection.collapsed(offset: start + selected.length),
+    );
+    onChanged();
+  }
+
+  Widget _emojiSection(BuildContext context, String title, List<String> items) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+      Wrap(spacing: 4, runSpacing: 4, children: [
+        for (final item in items)
+          TextButton(onPressed: () => Navigator.pop(context, item), child: Text(item, style: const TextStyle(fontSize: 24))),
+      ]),
+    ]),
+  );
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Эмодзи DiscYou',
+    icon: const Icon(Icons.emoji_emotions_outlined, color: discYouPurple),
+    onPressed: () => _open(context),
+  );
 }
