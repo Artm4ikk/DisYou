@@ -3363,7 +3363,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                                 _authorLabel(message['author_id'] as String),
                                 const SizedBox(height: 4),
                               ],
-                              Text(message['content'] as String),
+                              DiscYouEmojiText(content: message['content'] as String),
                               const SizedBox(height: 4),
                               Text(timeLabel, style: const TextStyle(fontSize: 10, color: Colors.white54)),
                             ],
@@ -4619,7 +4619,7 @@ class _DirectMessageContent extends StatelessWidget {
     if (content.startsWith('voice:')) {
       return VoiceMessageContent(path: content.substring(6));
     }
-    if (!content.startsWith('photo:')) return Text(content);
+    if (!content.startsWith('photo:')) return DiscYouEmojiText(content: content);
     final path = content.substring(6);
     return FutureBuilder<String>(
       future: Supabase.instance.client.storage
@@ -6050,6 +6050,69 @@ class DiscYouVerifiedBadge extends StatelessWidget {
   }
 }
 
+// DiscYou illustrated emoji: shared by the picker and message bubbles.
+class DiscYouArtEmoji extends StatelessWidget {
+  final String code;
+  final double size;
+  const DiscYouArtEmoji({super.key, required this.code, this.size = 32});
+  static const icons = <String, IconData>{
+    '💜✨': Icons.favorite_rounded, '👾💜': Icons.smart_toy_rounded,
+    '🌙🔮': Icons.nightlight_round, '⚡💜': Icons.bolt_rounded,
+    '🎮✨': Icons.sports_esports_rounded, '🚀🌌': Icons.rocket_launch_rounded,
+    '🦋💜': Icons.flutter_dash_rounded, '💎✨': Icons.diamond_rounded,
+    '👑💎': Icons.workspace_premium_rounded, '🌟👑': Icons.stars_rounded,
+    '🔮✨': Icons.auto_awesome_rounded, '🦄🌌': Icons.auto_awesome_rounded,
+    '💜🪽': Icons.favorite_rounded, '🏆✨': Icons.emoji_events_rounded,
+    '🌠💎': Icons.star_rounded, '👑💜': Icons.workspace_premium_rounded,
+  };
+  @override
+  Widget build(BuildContext context) {
+    final icon = icons[code];
+    if (icon == null) return Text(code, style: TextStyle(fontSize: size));
+    final exclusive = _DiscYouEmojiButton.exclusive.contains(code);
+    final bright = exclusive ? const Color(0xFFFFD77A) : const Color(0xFFE7B7FF);
+    final base = exclusive ? const Color(0xFF9B45E8) : const Color(0xFF813BFA);
+    return Semantics(label: code, child: SizedBox(
+      width: size, height: size,
+      child: Stack(alignment: Alignment.center, children: [
+        Container(decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(colors: [base.withOpacity(.65), base.withOpacity(.12)]),
+          boxShadow: [BoxShadow(color: base.withOpacity(.35), blurRadius: size * .18)],
+        )),
+        ShaderMask(
+          shaderCallback: (rect) => LinearGradient(
+            begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Colors.white, bright, base],
+          ).createShader(rect),
+          child: Icon(icon, size: size * .72, color: Colors.white),
+        ),
+        Positioned(top: 0, right: 0, child: Icon(Icons.auto_awesome, size: size * .25, color: bright)),
+      ]),
+    ));
+  }
+}
+
+class DiscYouEmojiText extends StatelessWidget {
+  final String content;
+  const DiscYouEmojiText({super.key, required this.content});
+  @override
+  Widget build(BuildContext context) {
+    final codes = DiscYouArtEmoji.icons.keys.toList()..sort((a,b) => b.length.compareTo(a.length));
+    final pattern = RegExp(codes.map(RegExp.escape).join('|'));
+    final spans = <InlineSpan>[];
+    int offset = 0;
+    for (final match in pattern.allMatches(content)) {
+      if (match.start > offset) spans.add(TextSpan(text: content.substring(offset, match.start)));
+      spans.add(WidgetSpan(alignment: PlaceholderAlignment.middle, child: DiscYouArtEmoji(code: match.group(0)!, size: 28)));
+      offset = match.end;
+    }
+    if (offset == 0) return Text(content);
+    if (offset < content.length) spans.add(TextSpan(text: content.substring(offset)));
+    return Text.rich(TextSpan(children: spans));
+  }
+}
+
 /// Built-in DiscYou emoji packs. Exclusive pack is shown only to verified users.
 class _DiscYouEmojiButton extends StatelessWidget {
   const _DiscYouEmojiButton({required this.controller, required this.onChanged});
@@ -6109,7 +6172,7 @@ class _DiscYouEmojiButton extends StatelessWidget {
       Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
       Wrap(spacing: 4, runSpacing: 4, children: [
         for (final item in items)
-          TextButton(onPressed: () => Navigator.pop(context, item), child: Text(item, style: const TextStyle(fontSize: 24))),
+          TextButton(onPressed: () => Navigator.pop(context, item), child: DiscYouArtEmoji(code: item, size: 36)),
       ]),
     ]),
   );
