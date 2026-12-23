@@ -3620,6 +3620,7 @@ class _CommunityVoiceScreenState extends State<CommunityVoiceScreen> {
   bool connected = false;
   bool mic = false;
   bool camera = false;
+  bool frontCamera = true;
   bool busy = true;
   bool closing = false;
   String? error;
@@ -3660,8 +3661,22 @@ class _CommunityVoiceScreenState extends State<CommunityVoiceScreen> {
     if (!connected || busy) return;
     setState(() => busy = true);
     try {
-      await room.localParticipant?.setCameraEnabled(!camera);
+      await room.localParticipant?.setCameraEnabled(!camera, cameraCaptureOptions: CameraCaptureOptions(cameraPosition: frontCamera ? CameraPosition.front : CameraPosition.back));
       if (mounted && !closing) setState(() => camera = !camera);
+    } catch (e) {
+      if (mounted && !closing) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка камеры: $e')));
+    } finally { if (mounted && !closing) setState(() => busy = false); }
+  }
+  Future<void> _switchCamera() async {
+    if (!connected || !camera || busy) return;
+    setState(() => busy = true);
+    try {
+      final nextFront = !frontCamera;
+      await room.localParticipant?.setCameraEnabled(false);
+      if (mounted && !closing) setState(() => camera = false);
+      await room.localParticipant?.setCameraEnabled(true, cameraCaptureOptions: CameraCaptureOptions(
+        cameraPosition: nextFront ? CameraPosition.front : CameraPosition.back));
+      if (mounted && !closing) setState(() { frontCamera = nextFront; camera = true; });
     } catch (e) {
       if (mounted && !closing) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка камеры: $e')));
     } finally { if (mounted && !closing) setState(() => busy = false); }
@@ -3714,6 +3729,7 @@ class _CommunityVoiceScreenState extends State<CommunityVoiceScreen> {
         if (connected) Wrap(alignment: WrapAlignment.center, spacing: 12, children: [
           IconButton.filled(onPressed: busy ? null : _toggleMic, tooltip: mic ? 'Выключить микрофон' : 'Включить микрофон', icon: Icon(mic ? Icons.mic : Icons.mic_off)),
           IconButton.filled(onPressed: busy ? null : _toggleCamera, tooltip: camera ? 'Выключить камеру' : 'Включить камеру', icon: Icon(camera ? Icons.videocam : Icons.videocam_off)),
+          if (camera) IconButton.filled(onPressed: busy ? null : _switchCamera, tooltip: 'Переключить камеру', icon: const Icon(Icons.cameraswitch)),
         ]),
         Padding(padding: const EdgeInsets.all(16), child: OutlinedButton.icon(onPressed: () => Navigator.pop(context),
           icon: const Icon(Icons.call_end), label: const Text('Выйти из канала'))),
