@@ -6068,27 +6068,26 @@ class DiscYouArtEmoji extends StatelessWidget {
   };
   @override
   Widget build(BuildContext context) {
-    final icon = icons[code];
-    if (icon == null) return Text(code, style: TextStyle(fontSize: size));
+    if (!icons.containsKey(code)) return Text(code, style: TextStyle(fontSize: size));
     final exclusive = _DiscYouEmojiButton.exclusive.contains(code);
-    final bright = exclusive ? const Color(0xFFFFD77A) : const Color(0xFFE7B7FF);
-    final base = exclusive ? const Color(0xFF9B45E8) : const Color(0xFF813BFA);
+    final runes = code.runes.toList();
+    final primary = String.fromCharCodes(runes.takeWhile((r) => r != 0xFE0F).take(1));
+    final secondary = String.fromCharCodes(runes.skipWhile((r) => r != 0xFE0F && r != runes.last).where((r) => r != 0xFE0F));
+    final accent = exclusive ? const Color(0xFFFFCC67) : const Color(0xFFDDA4FF);
+    final glow = exclusive ? const Color(0xFFAD5AFF) : const Color(0xFF894CFF);
     return Semantics(label: code, child: SizedBox(
       width: size, height: size,
-      child: Stack(alignment: Alignment.center, children: [
-        Container(decoration: BoxDecoration(
+      child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+        Container(margin: EdgeInsets.all(size * .08), decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [base.withOpacity(.65), base.withOpacity(.12)]),
-          boxShadow: [BoxShadow(color: base.withOpacity(.35), blurRadius: size * .18)],
+          gradient: RadialGradient(colors: [glow.withOpacity(.65), glow.withOpacity(.08)]),
+          border: Border.all(color: accent.withOpacity(.65), width: 1),
+          boxShadow: [BoxShadow(color: glow.withOpacity(.4), blurRadius: size * .2)],
         )),
-        ShaderMask(
-          shaderCallback: (rect) => LinearGradient(
-            begin: Alignment.topLeft, end: Alignment.bottomRight,
-            colors: [Colors.white, bright, base],
-          ).createShader(rect),
-          child: Icon(icon, size: size * .72, color: Colors.white),
-        ),
-        Positioned(top: 0, right: 0, child: Icon(Icons.auto_awesome, size: size * .25, color: bright)),
+        Text(primary, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: size * .61, height: 1)),
+        Positioned(right: 0, bottom: 0, child: Text(secondary, textScaler: TextScaler.noScaling,
+          style: TextStyle(fontSize: size * .29, height: 1))),
+        if (exclusive) Positioned(left: 0, top: 0, child: Icon(Icons.auto_awesome, size: size * .23, color: accent)),
       ]),
     ));
   }
