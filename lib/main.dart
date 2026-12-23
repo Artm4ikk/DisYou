@@ -53,8 +53,8 @@ Future<void> _stopCallForegroundService() async {
   catch (error) { debugPrint('Could not stop call foreground service: $error'); }
 }
 
-const Color discYouBackground = Color(0xFF0B0814);
-const Color discYouSurface = Color(0xFF171126);
+const Color discYouBackground = Color(0xFF0D0B16);
+const Color discYouSurface = Color(0xFF1C182B);
 const Color discYouPurple = Color(0xFF9B5CFF);
 const Color discYouPink = Color(0xFFE45BFF);
 
@@ -147,6 +147,31 @@ class DiscYouApp extends StatelessWidget {
           surface: discYouSurface,
         ),
         useMaterial3: true,
+        cardTheme: CardThemeData(
+          color: discYouSurface,
+          elevation: 0,
+          margin: const EdgeInsets.symmetric(vertical: 5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0xFF30283F)),
+          ),
+          clipBehavior: Clip.antiAlias,
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: discYouPurple,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(48, 48),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+        dividerTheme: const DividerThemeData(color: Color(0xFF30283F), thickness: 1),
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: discYouSurface,
+          showDragHandle: true,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        ),
         appBarTheme: const AppBarTheme(
           backgroundColor: discYouBackground,
           foregroundColor: Colors.white,
@@ -156,8 +181,8 @@ class DiscYouApp extends StatelessWidget {
           titleTextStyle: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
         ),
         navigationBarTheme: NavigationBarThemeData(
-          height: 72,
-          backgroundColor: discYouSurface,
+          height: 76,
+          backgroundColor: const Color(0xFF171321),
           indicatorColor: discYouPurple.withOpacity(0.24),
           labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
             color: states.contains(WidgetState.selected) ? Colors.white : Colors.white54,
@@ -2436,7 +2461,7 @@ class _HomeTabState extends State<_HomeTab> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(28),
               gradient: const LinearGradient(
-                colors: [Color(0xFF51277D), Color(0xFF28183F), Color(0xFF171126)],
+                colors: [Color(0xFF6635A5), Color(0xFF30204D), Color(0xFF1C182B)],
                 begin: Alignment.topLeft, end: Alignment.bottomRight,
                 stops: [0, 0.58, 1],
               ),
@@ -2452,7 +2477,7 @@ class _HomeTabState extends State<_HomeTab> {
                   Text('ТВОЁ ПРОСТРАНСТВО', style: TextStyle(color: Color(0xFFE7CFFF), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.6)),
                 ]),
                 SizedBox(height: 14),
-                Text('Найди своих.', style: TextStyle(fontSize: 30, height: 1.05, fontWeight: FontWeight.w900, letterSpacing: -0.6)),
+                Text('Найди своих.', style: TextStyle(fontSize: 34, height: 1.05, fontWeight: FontWeight.w900, letterSpacing: -1.1)),
                 SizedBox(height: 10),
                 Text('Создавай сообщества, общайся и делись тем, что важно.', style: TextStyle(color: Colors.white70, height: 1.45, fontSize: 14)),
               ],
