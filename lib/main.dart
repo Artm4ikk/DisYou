@@ -53,8 +53,8 @@ Future<void> _stopCallForegroundService() async {
   catch (error) { debugPrint('Could not stop call foreground service: $error'); }
 }
 
-const Color discYouBackground = Color(0xFF0D0B16);
-const Color discYouSurface = Color(0xFF1C182B);
+Color get discYouBackground => discYouThemeMode.value == ThemeMode.light ? const Color(0xFFF6F3FC) : const Color(0xFF0D0B16);
+Color get discYouSurface => discYouThemeMode.value == ThemeMode.light ? const Color(0xFFEDE5F8) : const Color(0xFF1C182B);
 const Color discYouPurple = Color(0xFF9B5CFF);
 const Color discYouPink = Color(0xFFE45BFF);
 
