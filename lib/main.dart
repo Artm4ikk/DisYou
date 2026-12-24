@@ -2532,7 +2532,9 @@ class _HomeTabState extends State<_HomeTab> {
               border: Border.all(color: discYouPurple.withOpacity(0.42)),
               boxShadow: [BoxShadow(color: discYouPurple.withOpacity(0.13), blurRadius: 30, offset: const Offset(0, 12))],
             ),
-            child: const Column(
+            child: Stack(children: [
+              const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _WinterSnowPainter()))),
+              const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
@@ -2545,7 +2547,8 @@ class _HomeTabState extends State<_HomeTab> {
                 SizedBox(height: 10),
                 Text('Создавай сообщества, общайся и делись тем, что важно.', style: TextStyle(color: Colors.white70, height: 1.45, fontSize: 14)),
               ],
-            ),
+              ),
+            ]),
           ),
           const SizedBox(height: 26),
           Row(
@@ -6428,4 +6431,18 @@ class _DiscYouEmojiButton extends StatelessWidget {
     icon: const Icon(Icons.emoji_emotions_outlined, color: discYouPurple),
     onPressed: () => _open(context),
   );
+}
+
+
+class _WinterSnowPainter extends CustomPainter {
+  const _WinterSnowPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0x66E5F4FF);
+    for (final p in const [Offset(.92,.12), Offset(.80,.24), Offset(.96,.43), Offset(.87,.65), Offset(.96,.86), Offset(.65,.08)]) {
+      canvas.drawCircle(Offset(size.width*p.dx, size.height*p.dy), 2, paint);
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _WinterSnowPainter oldDelegate) => false;
 }
