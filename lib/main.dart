@@ -2533,7 +2533,7 @@ class _HomeTabState extends State<_HomeTab> {
               boxShadow: [BoxShadow(color: discYouPurple.withOpacity(0.13), blurRadius: 30, offset: const Offset(0, 12))],
             ),
             child: Stack(children: [
-              const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _WinterSnowPainter()))),
+              const Positioned.fill(child: IgnorePointer(child: _WinterSnowfall())),
               const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -6456,4 +6456,46 @@ class _WinterSnowPainter extends CustomPainter {
   }
   @override
   bool shouldRepaint(covariant _WinterSnowPainter oldDelegate) => false;
+}
+
+class _WinterSnowfall extends StatefulWidget {
+  const _WinterSnowfall();
+  @override
+  State<_WinterSnowfall> createState() => _WinterSnowfallState();
+}
+
+class _WinterSnowfallState extends State<_WinterSnowfall> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: const Duration(seconds: 12))..repeat();
+  }
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _AnimatedWinterPainter(_controller),
+  );
+}
+
+class _AnimatedWinterPainter extends CustomPainter {
+  final Animation<double> animation;
+  _AnimatedWinterPainter(this.animation) : super(repaint: animation);
+  @override
+  void paint(Canvas canvas, Size size) {
+    const _WinterSnowPainter().paint(canvas, size);
+    final paint = Paint()..color = const Color(0x99E5F4FF);
+    for (var i = 0; i < 22; i++) {
+      final phase = (animation.value + i * 0.173) % 1.0;
+      final x = size.width * (0.62 + ((i * 37) % 37) / 100);
+      final y = size.height * phase;
+      canvas.drawCircle(Offset(x, y), 1.0 + (i % 3) * 0.5, paint);
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _AnimatedWinterPainter oldDelegate) => oldDelegate.animation != animation;
 }
