@@ -2525,7 +2525,7 @@ class _HomeTabState extends State<_HomeTab> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(28),
               gradient: const LinearGradient(
-                colors: [Color(0xFF6635A5), Color(0xFF30204D), Color(0xFF1C182B)],
+                colors: [Color(0xFF355DAD), Color(0xFF49317B), Color(0xFF1C182B)],
                 begin: Alignment.topLeft, end: Alignment.bottomRight,
                 stops: [0, 0.58, 1],
               ),
@@ -2538,10 +2538,10 @@ class _HomeTabState extends State<_HomeTab> {
                 Row(children: [
                   Icon(Icons.auto_awesome_rounded, color: Color(0xFFE7CFFF), size: 16),
                   SizedBox(width: 7),
-                  Text('ТВОЁ ПРОСТРАНСТВО', style: TextStyle(color: Color(0xFFE7CFFF), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.6)),
+                  Text('ЗИМНЯЯ ОБНОВА', style: TextStyle(color: Color(0xFFE7CFFF), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.6)),
                 ]),
                 SizedBox(height: 14),
-                Text('Найди своих.', style: TextStyle(fontSize: 34, height: 1.05, fontWeight: FontWeight.w900, letterSpacing: -1.1)),
+                Text('Зимний сезон', style: TextStyle(fontSize: 34, height: 1.05, fontWeight: FontWeight.w900, letterSpacing: -1.1)),
                 SizedBox(height: 10),
                 Text('Создавай сообщества, общайся и делись тем, что важно.', style: TextStyle(color: Colors.white70, height: 1.45, fontSize: 14)),
               ],
