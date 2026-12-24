@@ -4803,7 +4803,15 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-            child: Row(children: [
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              decoration: BoxDecoration(
+                color: discYouSurface,
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: discYouPurple.withOpacity(0.25)),
+                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 12, offset: const Offset(0, 4))],
+              ),
+              child: Row(children: [
               IconButton(
                 tooltip: 'Отправить фотографию',
                 onPressed: (_sendingImage || _sending || _recordingVoice || _sendingVoice) ? null : _sendImage,
@@ -4839,6 +4847,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                       : const Icon(Icons.send_rounded),
                 ),
             ]),
+            ),
           ),
         ),
       ]),
