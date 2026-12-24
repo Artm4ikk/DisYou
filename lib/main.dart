@@ -210,7 +210,7 @@ class DiscYouApp extends StatelessWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xCC05020F),
+          backgroundColor: Colors.transparent,
           foregroundColor: Colors.white,
           centerTitle: false,
           elevation: 0,
