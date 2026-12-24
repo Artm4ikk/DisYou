@@ -4799,8 +4799,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                             bottomRight: Radius.circular(mine ? 5 : 18),
                           ),
                           border: Border.all(color: mine ? discYouPurple.withOpacity(0.42) : Colors.white.withOpacity(0.09)),
-                          boxShadow: [BoxShadow(color: (mine ? discYouPurple : Colors.black).withOpacity(0.12), blurRadius: 14, offset: const Offset(0, 4))],
-                          boxShadow: mine ? [BoxShadow(color: discYouPurple.withOpacity(0.10), blurRadius: 14, offset: const Offset(0, 5))] : null,
+                          boxShadow: [
+                            BoxShadow(color: (mine ? discYouPurple : Colors.black).withOpacity(0.12), blurRadius: 14, offset: const Offset(0, 4)),
+                            if (mine) BoxShadow(color: discYouPurple.withOpacity(0.10), blurRadius: 14, offset: const Offset(0, 5)),
+                          ],
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
@@ -4839,8 +4841,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 color: const Color(0xE6100822),
                 borderRadius: BorderRadius.circular(26),
                 border: Border.all(color: discYouPurple.withOpacity(0.42)),
-                boxShadow: [BoxShadow(color: discYouPurple.withOpacity(0.10), blurRadius: 16)],
-                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 12, offset: const Offset(0, 4))],
+                boxShadow: [
+                  BoxShadow(color: discYouPurple.withOpacity(0.10), blurRadius: 16),
+                  BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 12, offset: const Offset(0, 4)),
+                ],
               ),
               child: Row(children: [
               IconButton(
