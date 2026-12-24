@@ -6439,8 +6439,19 @@ class _WinterSnowPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = const Color(0x66E5F4FF);
-    for (final p in const [Offset(.92,.12), Offset(.80,.24), Offset(.96,.43), Offset(.87,.65), Offset(.96,.86), Offset(.65,.08)]) {
+    for (final p in const [Offset(0.92,0.12), Offset(0.80,0.24), Offset(0.96,0.43), Offset(0.87,0.65), Offset(0.96,0.86), Offset(0.65,0.08)]) {
       canvas.drawCircle(Offset(size.width*p.dx, size.height*p.dy), 2, paint);
+    }
+    final flake = Paint()..color = const Color(0x88E5F4FF)..strokeWidth = 1.5..strokeCap = StrokeCap.round;
+    final center = Offset(size.width * 0.88, size.height * 0.22);
+    for (var i = 0; i < 6; i++) {
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.rotate(i * 3.141592653589793 / 3);
+      canvas.drawLine(Offset.zero, const Offset(0, -13), flake);
+      canvas.drawLine(const Offset(0, -8), const Offset(-4, -11), flake);
+      canvas.drawLine(const Offset(0, -8), const Offset(4, -11), flake);
+      canvas.restore();
     }
   }
   @override
