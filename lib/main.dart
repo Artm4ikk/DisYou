@@ -5626,17 +5626,58 @@ class _SimpleTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 54, color: discYouPurple),
-            const SizedBox(height: 18),
-            Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54)),
-          ],
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(26, 30, 26, 28),
+            decoration: BoxDecoration(
+              color: const Color(0xD9140B2D),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: discYouPurple.withOpacity(.48)),
+              boxShadow: [
+                BoxShadow(color: discYouPurple.withOpacity(.16), blurRadius: 32, spreadRadius: 2),
+                const BoxShadow(color: Colors.black45, blurRadius: 24, offset: Offset(0, 12)),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 104, height: 104,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const RadialGradient(colors: [Color(0xFF7040C9), Color(0xFF21113F)]),
+                    border: Border.all(color: const Color(0xFFB88CFF), width: 1.4),
+                    boxShadow: [BoxShadow(color: discYouPurple.withOpacity(.42), blurRadius: 26)],
+                  ),
+                  child: Icon(icon, size: 48, color: Colors.white),
+                ),
+                const SizedBox(height: 22),
+                Text(title, textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: .2)),
+                const SizedBox(height: 10),
+                Text(subtitle, textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, height: 1.55, fontSize: 14)),
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: discYouPurple.withOpacity(.13),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(color: discYouPurple.withOpacity(.38)),
+                  ),
+                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.auto_awesome_rounded, size: 15, color: Color(0xFFD8BFFF)),
+                    SizedBox(width: 7),
+                    Text('СКОРО В DISСYOU', style: TextStyle(
+                      color: Color(0xFFD8BFFF), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                  ]),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
