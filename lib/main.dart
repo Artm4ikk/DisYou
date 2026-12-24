@@ -1152,7 +1152,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-            decoration: BoxDecoration(color: discYouPurple.withOpacity(0.16), borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0x665F35C8), Color(0x553C1A68)]), borderRadius: BorderRadius.circular(8), border: Border.all(color: discYouPurple.withOpacity(0.35))),
             child: const Text('BETA', style: TextStyle(color: Color(0xFFD8BFFF), fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1)),
           ),
         ]),
@@ -3172,7 +3172,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                           width: 42,
                           height: 42,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF39205F),
+                            color: const Color(0xDD6335A8),
                             borderRadius: BorderRadius.circular(13),
                           ),
                           child: const Icon(Icons.tag_rounded, color: Color(0xFFD8BFFF)),
@@ -4789,7 +4789,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                         decoration: BoxDecoration(
                           gradient: mine ? const LinearGradient(
                             begin: Alignment.topLeft, end: Alignment.bottomRight,
-                            colors: [Color(0xFF713BC0), Color(0xFF39205F)],
+                            colors: [Color(0xFF8B50E8), Color(0xFF452078)],
                           ) : null,
                           color: mine ? null : discYouSurface,
                           borderRadius: BorderRadius.only(
@@ -4798,7 +4798,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                             bottomLeft: Radius.circular(mine ? 18 : 5),
                             bottomRight: Radius.circular(mine ? 5 : 18),
                           ),
-                          border: Border.all(color: mine ? discYouPurple.withOpacity(0.22) : Colors.white.withOpacity(0.045)),
+                          border: Border.all(color: mine ? discYouPurple.withOpacity(0.42) : Colors.white.withOpacity(0.09)),
+                          boxShadow: [BoxShadow(color: (mine ? discYouPurple : Colors.black).withOpacity(0.12), blurRadius: 14, offset: const Offset(0, 4))],
                           boxShadow: mine ? [BoxShadow(color: discYouPurple.withOpacity(0.10), blurRadius: 14, offset: const Offset(0, 5))] : null,
                         ),
                         child: Column(
@@ -4835,9 +4836,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               decoration: BoxDecoration(
-                color: discYouSurface,
+                color: const Color(0xE6100822),
                 borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: discYouPurple.withOpacity(0.25)),
+                border: Border.all(color: discYouPurple.withOpacity(0.42)),
+                boxShadow: [BoxShadow(color: discYouPurple.withOpacity(0.10), blurRadius: 16)],
                 boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 12, offset: const Offset(0, 4))],
               ),
               child: Row(children: [
