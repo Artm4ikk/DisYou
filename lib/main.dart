@@ -162,20 +162,20 @@ class DiscYouApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       darkTheme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: discYouBackground,
+        scaffoldBackgroundColor: Colors.transparent,
         colorScheme: const ColorScheme.dark(
           primary: discYouPurple,
           secondary: discYouPink,
-          surface: const Color(0xFF1C182B),
+          surface: const Color(0xD9140B2D),
         ),
         useMaterial3: true,
         cardTheme: CardThemeData(
-          color: discYouSurface,
+          color: const Color(0xD9140B2D),
           elevation: 0,
           margin: const EdgeInsets.symmetric(vertical: 5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: Color(0xFF30283F)),
+            side: const BorderSide(color: Color(0x665F35C8)),
           ),
           clipBehavior: Clip.antiAlias,
         ),
@@ -210,7 +210,7 @@ class DiscYouApp extends StatelessWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF0D0B16),
+          backgroundColor: Color(0xCC05020F),
           foregroundColor: Colors.white,
           centerTitle: false,
           elevation: 0,
@@ -219,7 +219,7 @@ class DiscYouApp extends StatelessWidget {
         ),
         navigationBarTheme: NavigationBarThemeData(
           height: 76,
-          backgroundColor: const Color(0xFF171321),
+          backgroundColor: const Color(0xE6080418),
           indicatorColor: discYouPurple.withOpacity(0.24),
           labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
             color: states.contains(WidgetState.selected) ? Colors.white : Colors.white54,
@@ -251,6 +251,9 @@ class DiscYouApp extends StatelessWidget {
           ),
         ),
       ),
+      builder: (context, child) => mode == ThemeMode.dark
+          ? _CosmicBackdrop(child: child ?? const SizedBox.shrink())
+          : child ?? const SizedBox.shrink(),
       home: configured
           ? const AuthGate()
           : const SupabaseSetupScreen(),
@@ -607,19 +610,22 @@ class _BrandMark extends StatelessWidget {
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(25),
-        child: Image.asset(
-          'assets/discyou_icon.jpg',
-          width: 78,
-          height: 78,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => const Icon(
-            Icons.chat_bubble_rounded,
-            size: 42,
-            color: Colors.white,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(25),
+            child: Image.asset(
+              'assets/discyou_icon.jpg',
+              width: 78,
+              height: 78,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const Icon(Icons.chat_bubble_rounded, size: 42, color: Colors.white),
+            ),
           ),
-        ),
+          const Positioned(top: -13, right: -5, child: _WinterSantaHat(size: 35)),
+          Positioned(bottom: 3, right: 3, child: Icon(Icons.ac_unit_rounded, size: 15, color: Colors.white.withOpacity(0.9))),
+        ],
       ),
     );
   }
@@ -1123,10 +1129,16 @@ class _CommunityScreenState extends State<CommunityScreen> {
               gradient: const LinearGradient(colors: [discYouPurple, discYouPink]),
               boxShadow: [BoxShadow(color: discYouPurple.withOpacity(0.28), blurRadius: 14)],
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(11),
-              child: Image.asset('assets/discyou_icon.jpg', fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Icon(Icons.forum_rounded, size: 20)),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(11),
+                  child: Image.asset('assets/discyou_icon.jpg', fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Icon(Icons.forum_rounded, size: 20)),
+                ),
+                const Positioned(top: -7, right: -4, child: _WinterSantaHat(size: 20)),
+              ],
             ),
           ),
           const SizedBox(width: 11),
@@ -6547,4 +6559,87 @@ class _WinterTrimPainter extends CustomPainter {
   }
   @override
   bool shouldRepaint(covariant _WinterTrimPainter oldDelegate) => false;
+}
+
+
+/// Cosmic purple backdrop inspired by the supplied DiscYou reference.
+class _CosmicBackdrop extends StatelessWidget {
+  const _CosmicBackdrop({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+    const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _CosmicSpacePainter()))),
+    child,
+  ]);
+}
+
+class _CosmicSpacePainter extends CustomPainter {
+  const _CosmicSpacePainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(rect, Paint()..shader = const LinearGradient(
+      begin: Alignment.topLeft, end: Alignment.bottomRight,
+      colors: [Color(0xFF03010B), Color(0xFF09001D), Color(0xFF020109)],
+    ).createShader(rect));
+    void glow(Offset center, double radius, Color color) {
+      canvas.drawCircle(center, radius, Paint()..shader = RadialGradient(
+        colors: [color.withOpacity(.34), color.withOpacity(.08), Colors.transparent],
+      ).createShader(Rect.fromCircle(center: center, radius: radius)));
+    }
+    glow(Offset(size.width * .08, size.height * .18), size.width * .55, const Color(0xFF7B16FF));
+    glow(Offset(size.width * .92, size.height * .72), size.width * .62, const Color(0xFF5010C8));
+    glow(Offset(size.width * .52, size.height * .48), size.width * .34, const Color(0xFF3100A0));
+    final center = Offset(size.width * .98, size.height * .19);
+    final radius = size.width * .19;
+    canvas.drawCircle(center, radius, Paint()..shader = const RadialGradient(
+      center: Alignment(-.35, -.35),
+      colors: [Color(0xFF8F35FF), Color(0xFF30105F), Color(0xFF080313)],
+    ).createShader(Rect.fromCircle(center: center, radius: radius)));
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-.28);
+    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: radius * 3.2, height: radius * .72),
+      Paint()..color = const Color(0x667F28FF)..style = PaintingStyle.stroke..strokeWidth = 3);
+    canvas.restore();
+    var seed = size.width.toInt() + size.height.toInt();
+    double next() { seed = (1664525 * seed + 1013904223) & 0x7fffffff; return seed / 0x7fffffff; }
+    for (var i = 0; i < 115; i++) {
+      final x = next() * size.width, y = next() * size.height;
+      final r = .45 + next() * 1.25, alpha = .22 + next() * .68;
+      final color = i % 5 == 0 ? const Color(0xFFE2B8FF) : const Color(0xFF9B67FF);
+      canvas.drawCircle(Offset(x,y), r, Paint()..color = color.withOpacity(alpha));
+      if (i % 19 == 0) {
+        final p = Paint()..color = color.withOpacity(alpha * .55)..strokeWidth = .8;
+        canvas.drawLine(Offset(x-4,y), Offset(x+4,y), p);
+        canvas.drawLine(Offset(x,y-4), Offset(x,y+4), p);
+      }
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _CosmicSpacePainter oldDelegate) => false;
+}
+
+class _WinterSantaHat extends StatelessWidget {
+  const _WinterSantaHat({this.size = 28});
+  final double size;
+  @override
+  Widget build(BuildContext context) => SizedBox(width: size, height: size * .72, child: CustomPaint(painter: _SantaHatPainter()));
+}
+
+class _SantaHatPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(size.width * .08, size.height * .78)
+      ..quadraticBezierTo(size.width * .42, size.height * .12, size.width * .88, size.height * .12)
+      ..quadraticBezierTo(size.width * .78, size.height * .46, size.width * .94, size.height * .75)
+      ..close();
+    canvas.drawPath(path, Paint()..color = const Color(0xFFB91C4B));
+    canvas.drawPath(path, Paint()..color = const Color(0xFFFF557E)..style = PaintingStyle.stroke..strokeWidth = 1.2);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, size.height * .67, size.width * .88, size.height * .24), Radius.circular(size.height * .12)), Paint()..color = const Color(0xFFF4F0FF));
+    canvas.drawCircle(Offset(size.width * .9, size.height * .12), size.height * .16, Paint()..color = Colors.white);
+  }
+  @override
+  bool shouldRepaint(covariant _SantaHatPainter oldDelegate) => false;
 }
