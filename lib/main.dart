@@ -1883,6 +1883,7 @@ class _ProfileTabState extends State<_ProfileTab> {
                       ),
               ),
             ),
+            const _WinterHeaderTrim(),
             const SizedBox(height: 14),
             Stack(
               alignment: Alignment.bottomRight,
@@ -2981,6 +2982,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        bottom: const _WinterHeaderTrim(),
         title: Text(widget.communityName),
         actions: [
           IconButton(
@@ -3520,6 +3522,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        bottom: const _WinterHeaderTrim(),
         titleSpacing: 4,
         title: Row(
           children: [
@@ -4605,6 +4608,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        bottom: const _WinterHeaderTrim(),
         titleSpacing: 4,
         title: Row(children: [
           Container(
@@ -6513,4 +6517,34 @@ class _AnimatedWinterPainter extends CustomPainter {
   }
   @override
   bool shouldRepaint(covariant _AnimatedWinterPainter oldDelegate) => oldDelegate.animation != animation;
+}
+
+class _WinterHeaderTrim extends StatelessWidget implements PreferredSizeWidget {
+  const _WinterHeaderTrim();
+  @override
+  Size get preferredSize => const Size.fromHeight(10);
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    height: 10,
+    width: double.infinity,
+    child: IgnorePointer(child: CustomPaint(painter: _WinterTrimPainter())),
+  );
+}
+
+class _WinterTrimPainter extends CustomPainter {
+  const _WinterTrimPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()..color = const Color(0x887D68BD)..strokeWidth = 1;
+    canvas.drawLine(Offset.zero, Offset(size.width, 0), line);
+    const colors = [Color(0xFFBFA3FF), Color(0xFF70DFFF), Color(0xFFFFC078), Color(0xFFFF83BB)];
+    for (var i = 0; i < (size.width / 24).floor(); i++) {
+      final x = 12.0 + i * 24;
+      final color = colors[i % colors.length];
+      canvas.drawCircle(Offset(x, 4), 3.5, Paint()..color = color.withOpacity(0.18));
+      canvas.drawCircle(Offset(x, 4), 1.8, Paint()..color = color);
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _WinterTrimPainter oldDelegate) => false;
 }
