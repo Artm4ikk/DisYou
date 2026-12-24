@@ -1139,8 +1139,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
           ),
         ]),
       ),
-      body: pages[_selectedIndex],
-      bottomNavigationBar: NavigationBar(
+      body: IndexedStack(index: _selectedIndex, children: pages),
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          color: discYouSurface,
+          border: Border(top: BorderSide(color: discYouPurple.withOpacity(0.25))),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.18), blurRadius: 18, offset: const Offset(0, -4))],
+        ),
+        child: NavigationBar(
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() => _selectedIndex = index),
@@ -1150,6 +1156,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           NavigationDestination(icon: Icon(Icons.forum_outlined), selectedIcon: Icon(Icons.forum_rounded), label: 'Чаты'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person_rounded), label: 'Профиль'),
         ],
+      ),
       ),
     );
   }
