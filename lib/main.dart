@@ -156,7 +156,7 @@ class DiscYouApp extends StatelessWidget {
         appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF6F3FC), foregroundColor: Color(0xFF241735), elevation: 0),
         navigationBarTheme: const NavigationBarThemeData(backgroundColor: Color(0xFFEDE5F8), indicatorColor: Color(0xFFD8C5FF), height: 76),
         cardTheme: CardThemeData(color: const Color(0xFFF0EAF9), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
-        inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: const Color(0xD9140B2D), border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
+        inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: const Color(0xFFEDE6F7), border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
       ),
       title: 'DiscYou',
       debugShowCheckedModeBanner: false,
