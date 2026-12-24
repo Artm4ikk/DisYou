@@ -862,16 +862,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   Widget build(BuildContext context) {
     final registering = _isRegister;
     return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(0, -0.85),
-            radius: 1.3,
-            colors: discYouThemeMode.value == ThemeMode.light
-                ? const [Color(0xFFE7D8FF), Color(0xFFF6F3FC)]
-                : const [Color(0xFF32204D), Color(0xFF0D0B16)],
-          ),
-        ),
+      body: const DecoratedBox(
+        decoration: BoxDecoration(color: Colors.transparent),
         child: SafeArea(
         child: Center (
           child: SingleChildScrollView(
@@ -2538,7 +2530,7 @@ class _HomeTabState extends State<_HomeTab> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(28),
               gradient: const LinearGradient(
-                colors: [Color(0xFF355DAD), Color(0xFF49317B), Color(0xFF1C182B)],
+                colors: [Color(0xE61A0840), Color(0xD60C0522), Color(0xF203020A)],
                 begin: Alignment.topLeft, end: Alignment.bottomRight,
                 stops: [0, 0.58, 1],
               ),
