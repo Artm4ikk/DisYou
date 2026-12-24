@@ -169,6 +169,19 @@ class DiscYouApp extends StatelessWidget {
           surface: const Color(0xD9140B2D),
         ),
         useMaterial3: true,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          centerTitle: false,
+        ),
+        navigationBarTheme: const NavigationBarThemeData(
+          backgroundColor: Color(0xCC05020F),
+          indicatorColor: Color(0x665F35C8),
+          height: 76,
+          elevation: 0,
+        ),
         cardTheme: CardThemeData(
           color: const Color(0xD9140B2D),
           elevation: 0,
