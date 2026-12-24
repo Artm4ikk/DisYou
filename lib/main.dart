@@ -3386,7 +3386,7 @@ class _CommunityVoiceScreenState extends State<CommunityVoiceScreen> {
       borderRadius: BorderRadius.circular(16),
       child: Stack(fit: StackFit.expand, children: [
         if (track != null) VideoTrackRenderer(track)
-        else Container(color: const Color(0xFF251B38), child: const Icon(Icons.person, size: 48)),
+        else Container(color: const Color(0xD9140B2D), child: const Icon(Icons.person, size: 48)),
         Positioned(left: 8, bottom: 8, right: 8, child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: Colors.white, backgroundColor: Colors.black54))),
       ]),
@@ -3658,7 +3658,7 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                         hintText: 'Написать в #${widget.channelName}',
                         counterText: '',
                         filled: true,
-                        fillColor: const Color(0xFF171320),
+                        fillColor: const Color(0xD9140B2D),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(18),
