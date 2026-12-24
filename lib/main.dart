@@ -55,8 +55,8 @@ Future<void> _stopCallForegroundService() async {
 
 Color get discYouBackground => discYouThemeMode.value == ThemeMode.light ? const Color(0xFFF6F3FC) : const Color(0xFF0D0B16);
 Color get discYouSurface => discYouThemeMode.value == ThemeMode.light ? const Color(0xFFEDE5F8) : const Color(0xFF1C182B);
-const Color discYouPurple = Color(0xFF9B5CFF);
-const Color discYouPink = Color(0xFFE45BFF);
+const Color discYouPurple = Color(0xFF8B5CF6);
+const Color discYouPink = Color(0xFFD946EF);
 
 String normalizeDiscYouUsername(String input) {
   final value = input.trim();
@@ -187,6 +187,21 @@ class DiscYouApp extends StatelessWidget {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             textStyle: const TextStyle(fontWeight: FontWeight.w700),
           ),
+        ),
+        floatingActionButtonTheme: FloatingActionButtonThemeData(
+          backgroundColor: discYouPurple,
+          foregroundColor: Colors.white,
+          elevation: 4,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: const Color(0xFF211A30),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+        ),
+        textSelectionTheme: const TextSelectionThemeData(
+          cursorColor: discYouPurple,
+          selectionColor: Color(0x668B5CF6),
+          selectionHandleColor: discYouPurple,
         ),
         dividerTheme: const DividerThemeData(color: Color(0xFF30283F), thickness: 1),
         bottomSheetTheme: const BottomSheetThemeData(
@@ -841,8 +856,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   Widget build(BuildContext context) {
     final registering = _isRegister;
     return Scaffold(
-      body: SafeArea(
-        child: Center(
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0, -0.85),
+            radius: 1.3,
+            colors: discYouThemeMode.value == ThemeMode.light
+                ? const [Color(0xFFE7D8FF), Color(0xFFF6F3FC)]
+                : const [Color(0xFF32204D), Color(0xFF0D0B16)],
+          ),
+        ),
+        child: SafeArea(
+        child: Center (
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 22, 24, 28),
             child: ConstrainedBox(
@@ -860,7 +885,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Your community. Your vibe.',
+                    'Твои сообщества. Твой стиль.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white60, fontSize: 14),
                   ),
@@ -1051,6 +1076,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }
