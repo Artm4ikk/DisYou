@@ -53,8 +53,8 @@ Future<void> _stopCallForegroundService() async {
   catch (error) { debugPrint('Could not stop call foreground service: $error'); }
 }
 
-Color get discYouBackground => discYouThemeMode.value == ThemeMode.light ? const Color(0xFFF6F3FC) : const Color(0xFF0D0B16);
-Color get discYouSurface => discYouThemeMode.value == ThemeMode.light ? const Color(0xFFEDE5F8) : const Color(0xFF1C182B);
+Color get discYouBackground => discYouThemeMode.value == ThemeMode.light ? const Color(0xFFF6F3FC) : const Color(0xFF05020F);
+Color get discYouSurface => discYouThemeMode.value == ThemeMode.light ? const Color(0xFFEDE5F8) : const Color(0xD9140B2D);
 const Color discYouPurple = Color(0xFF8B5CF6);
 const Color discYouPink = Color(0xFFD946EF);
 
@@ -156,7 +156,7 @@ class DiscYouApp extends StatelessWidget {
         appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF6F3FC), foregroundColor: Color(0xFF241735), elevation: 0),
         navigationBarTheme: const NavigationBarThemeData(backgroundColor: Color(0xFFEDE5F8), indicatorColor: Color(0xFFD8C5FF), height: 76),
         cardTheme: CardThemeData(color: const Color(0xFFF0EAF9), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
-        inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: const Color(0xFFEDE6F7), border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
+        inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: const Color(0xD9140B2D), border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
       ),
       title: 'DiscYou',
       debugShowCheckedModeBanner: false,
@@ -195,7 +195,7 @@ class DiscYouApp extends StatelessWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         ),
         dialogTheme: DialogThemeData(
-          backgroundColor: const Color(0xFF211A30),
+          backgroundColor: const Color(0xD9140B2D),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
         ),
         textSelectionTheme: const TextSelectionThemeData(
@@ -228,7 +228,7 @@ class DiscYouApp extends StatelessWidget {
           )),
         ),
         snackBarTheme: SnackBarThemeData(
-          backgroundColor: const Color(0xFF251A38),
+          backgroundColor: const Color(0xE61A0840),
           contentTextStyle: const TextStyle(color: Colors.white),
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -2287,7 +2287,7 @@ class _ProfileActionButton extends StatelessWidget {
           label: label,
           style: OutlinedButton.styleFrom(
             foregroundColor: const Color(0xFFD8BFFF),
-            backgroundColor: const Color(0xFF211832),
+            backgroundColor: const Color(0xD9140B2D),
             side: const BorderSide(color: Color(0xFF7044A9)),
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
