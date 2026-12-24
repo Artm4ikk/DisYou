@@ -862,8 +862,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   Widget build(BuildContext context) {
     final registering = _isRegister;
     return Scaffold(
-      body: const DecoratedBox(
-        decoration: BoxDecoration(color: Colors.transparent),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(color: Colors.transparent),
         child: SafeArea(
         child: Center (
           child: SingleChildScrollView(
