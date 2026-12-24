@@ -6488,6 +6488,21 @@ class _AnimatedWinterPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const _WinterSnowPainter().paint(canvas, size);
+    final wire = Paint()..color = const Color(0x99D4C5FF)..strokeWidth = 1.2..style = PaintingStyle.stroke;
+    final path = Path()..moveTo(0, 0);
+    for (var i = 0; i < 8; i++) {
+      final x = size.width * i / 8;
+      final step = size.width / 8;
+      path.quadraticBezierTo(x + step / 2, 12, x + step, 0);
+    }
+    canvas.drawPath(path, wire);
+    const lights = [Color(0xFFBFA3FF), Color(0xFF70DFFF), Color(0xFFFFC078), Color(0xFFFF83BB)];
+    for (var i = 0; i < 8; i++) {
+      final x = size.width * (i + 0.5) / 8;
+      final brightness = 0.65 + 0.35 * ((animation.value * 8 + i) % 2 < 1 ? 1.0 : 0.0);
+      final light = Paint()..color = lights[i % lights.length].withOpacity(brightness);
+      canvas.drawCircle(Offset(x, 6), 2.8, light);
+    }
     final paint = Paint()..color = const Color(0x99E5F4FF);
     for (var i = 0; i < 22; i++) {
       final phase = (animation.value + i * 0.173) % 1.0;
