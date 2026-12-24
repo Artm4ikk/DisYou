@@ -998,9 +998,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       Container(
                         padding: const EdgeInsets.all(15),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF191326),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: discYouPurple.withOpacity(0.25)),
+                          color: const Color(0xD9140B2D),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: discYouPurple.withOpacity(0.42)),
+                          boxShadow: [BoxShadow(color: discYouPurple.withOpacity(0.10), blurRadius: 18)],
                         ),
                         child: const Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3072,7 +3073,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                     gradient: const LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Color(0xFF482477), Color(0xFF211536), Color(0xFF171320)],
+                      colors: [Color(0xFF6332A3), Color(0xFF29164A), Color(0xFF10091F)],
                     ),
                     border: Border.all(color: discYouPurple.withValues(alpha: 0.35)),
                   ),
@@ -3547,8 +3548,10 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: const Color(0xFF39205F),
+                color: const Color(0xDD6335A8),
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0x997F55D9)),
+                boxShadow: [BoxShadow(color: discYouPurple.withOpacity(0.22), blurRadius: 12)],
               ),
               child: const Icon(Icons.tag_rounded, color: Color(0xFFD8BFFF), size: 21),
             ),
@@ -3612,8 +3615,10 @@ class _ChannelChatScreenState extends State<ChannelChatScreen> {
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 10),
                           decoration: BoxDecoration(
-                            color: mine ? const Color(0xFF39205F) : discYouSurface,
-                            borderRadius: BorderRadius.circular(16),
+                            color: mine ? const Color(0xDD6335A8) : discYouSurface,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: mine ? const Color(0x997F55D9) : Colors.white.withValues(alpha: 0.07)),
+                            boxShadow: [BoxShadow(color: (mine ? discYouPurple : Colors.black).withOpacity(0.10), blurRadius: 12, offset: const Offset(0, 4))],
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
