@@ -222,24 +222,6 @@ class DiscYouApp extends StatelessWidget {
           showDragHandle: true,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.transparent,
-          foregroundColor: Colors.white,
-          centerTitle: false,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          titleTextStyle: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          height: 76,
-          backgroundColor: const Color(0xE6080418),
-          indicatorColor: discYouPurple.withOpacity(0.24),
-          labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-            color: states.contains(WidgetState.selected) ? Colors.white : Colors.white54,
-            fontSize: 11,
-            fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
-          )),
-        ),
         snackBarTheme: SnackBarThemeData(
           backgroundColor: const Color(0xE61A0840),
           contentTextStyle: const TextStyle(color: Colors.white),
