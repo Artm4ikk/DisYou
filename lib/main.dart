@@ -182,6 +182,20 @@ class DiscYouApp extends StatelessWidget {
           height: 76,
           elevation: 0,
         ),
+        listTileTheme: const ListTileThemeData(
+          iconColor: Color(0xFFC4A0FF),
+          textColor: Colors.white,
+          contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(18))),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            side: const BorderSide(color: Color(0xFF9D20FF), width: 1.5),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            minimumSize: const Size(48, 48),
+          ),
+        ),
         cardTheme: CardThemeData(
           color: const Color(0xD9140B2D),
           elevation: 0,
