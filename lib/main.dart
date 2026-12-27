@@ -54,8 +54,8 @@ Future<void> _stopCallForegroundService() async {
 }
 
 Color get discYouBackground => discYouThemeMode.value == ThemeMode.light ? const Color(0xFFF6F3FC) : const Color(0xFF05020F);
-Color get discYouSurface => discYouThemeMode.value == ThemeMode.light ? const Color(0xFFEDE5F8) : const Color(0xD9140B2D);
-const Color discYouPurple = Color(0xFF8B5CF6);
+Color get discYouSurface => discYouThemeMode.value == ThemeMode.light ? const Color(0xFFEDE5F8) : const Color(0xE6120C30);
+const Color discYouPurple = Color(0xFF9D20FF);
 const Color discYouPink = Color(0xFFD946EF);
 
 String normalizeDiscYouUsername(String input) {
@@ -4771,7 +4771,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                         decoration: BoxDecoration(
                           gradient: mine ? const LinearGradient(
                             begin: Alignment.topLeft, end: Alignment.bottomRight,
-                            colors: [Color(0xFF8B50E8), Color(0xFF452078)],
+                            colors: [Color(0xFFAA16FF), Color(0xFF6514C8)],
                           ) : null,
                           color: mine ? null : discYouSurface,
                           borderRadius: BorderRadius.only(
@@ -6672,6 +6672,22 @@ class _CosmicSpacePainter extends CustomPainter {
     fir(size.width * .04, size.height * .91, size.width * .30);
     fir(size.width * .94, size.height * .90, size.width * .25);
     fir(size.width * .86, size.height * .92, size.width * .17);
+    // Six-armed snow crystals along the edges, away from message text.
+    for (var i = 0; i < 12; i++) {
+      final x = size.width * (i.isEven ? .035 : .965);
+      final y = size.height * (.07 + i * .071);
+      final radius = 4.0 + (i % 3) * 2.0;
+      final ink = Paint()..color = const Color(0x88C4B5FD)..strokeWidth = 1.1;
+      canvas.save();
+      canvas.translate(x, y);
+      for (var arm = 0; arm < 6; arm++) {
+        canvas.drawLine(Offset.zero, Offset(0, -radius), ink);
+        canvas.drawLine(Offset(0, -radius * .65), Offset(-radius * .3, -radius * .9), ink);
+        canvas.drawLine(Offset(0, -radius * .65), Offset(radius * .3, -radius * .9), ink);
+        canvas.rotate(3.141592653589793 / 3);
+      }
+      canvas.restore();
+    }
     var seed = size.width.toInt() + size.height.toInt();
     double next() { seed = (1664525 * seed + 1013904223) & 0x7fffffff; return seed / 0x7fffffff; }
     for (var i = 0; i < 115; i++) {
