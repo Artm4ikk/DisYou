@@ -6641,6 +6641,37 @@ class _CosmicSpacePainter extends CustomPainter {
     canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: radius * 3.2, height: radius * .72),
       Paint()..color = const Color(0x667F28FF)..style = PaintingStyle.stroke..strokeWidth = 3);
     canvas.restore();
+    // Winter landscape: layered snowbanks and fir silhouettes.
+    for (var layer = 0; layer < 3; layer++) {
+      final base = size.height * (.88 + layer * .045);
+      final hill = Path()..moveTo(0, size.height)..lineTo(0, base);
+      hill.cubicTo(size.width * .28, base - size.width * .10,
+          size.width * .64, base + size.width * .08, size.width, base - size.width * .035);
+      hill..lineTo(size.width, size.height)..close();
+      final snow = Paint()..shader = LinearGradient(
+        begin: Alignment.topCenter, end: Alignment.bottomCenter,
+        colors: [Color.lerp(const Color(0xFF34216C), const Color(0xFF9A72EE), layer / 3)!,
+          const Color(0xFF160D35)],
+      ).createShader(Rect.fromLTWH(0, base - 30, size.width, size.height - base + 30));
+      canvas.drawPath(hill, snow);
+    }
+    void fir(double x, double y, double h) {
+      final trunk = Paint()..color = const Color(0xFF30204E)..strokeWidth = h * .045;
+      canvas.drawLine(Offset(x, y), Offset(x, y - h * .5), trunk);
+      for (var j = 0; j < 5; j++) {
+        final top = y - h + j * h * .14;
+        final w = h * (.10 + j * .035);
+        final p = Path()..moveTo(x, top)..lineTo(x-w, top+h*.26)
+          ..quadraticBezierTo(x, top+h*.20, x+w, top+h*.26)..close();
+        canvas.drawPath(p, Paint()..color = const Color(0xFF251454));
+        final cap = Path()..moveTo(x, top)..lineTo(x-w*.73, top+h*.19)
+          ..quadraticBezierTo(x, top+h*.14, x+w*.73, top+h*.19)..close();
+        canvas.drawPath(cap, Paint()..color = const Color(0xFF9A83D6));
+      }
+    }
+    fir(size.width * .04, size.height * .91, size.width * .30);
+    fir(size.width * .94, size.height * .90, size.width * .25);
+    fir(size.width * .86, size.height * .92, size.width * .17);
     var seed = size.width.toInt() + size.height.toInt();
     double next() { seed = (1664525 * seed + 1013904223) & 0x7fffffff; return seed / 0x7fffffff; }
     for (var i = 0; i < 115; i++) {
